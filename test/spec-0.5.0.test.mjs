@@ -45,7 +45,7 @@ async function conforms(ids) {
   }
 }
 const idsWhere = (f) => all.filter(f).map((v) => v.id);
-const isNew060 = (v) => /^spec-0\.6\.[01]/.test(v.description ?? ''); // build2-part1: the new vectors (0.6.0, 0.6.1) are not part of the older blocks
+const isNew060 = (v) => /^spec-0\.6\.[012]/.test(v.description ?? ''); // build2-part1: the new vectors (0.6.0, 0.6.1, 0.6.2) are not part of the older blocks
 
 /** Probes: the reference tool's verdict for each (item, vector); `success` means accepted. */
 const probes = gunzipSync(readFileSync(join(root, 'test', 'fixtures', 'oracle-probes-0.5.0.jsonl.gz'))).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -449,7 +449,7 @@ test('item 4: the rule is part of the descriptor: a new hash, and the descriptor
   assert.notEqual(functionHash(plain), functionHash(ruled));
   assert.equal(functionHash(ruled), byId['function/argument-key-normalisation'].sha256);
   // spec-0.4.3 descriptors are unchanged: the hash of every older valid function vector still holds
-  for (const v of all.filter((x) => x.kind === 'function' && x.valid && !/spec-0\.5\.0/.test(x.description))) assert.equal(functionHash(v.input), v.sha256, v.id);
+  for (const v of all.filter((x) => x.kind === 'function' && x.valid && !/spec-0\.(5\.0|6\.2)/.test(x.description))) assert.equal(functionHash(v.input), v.sha256, v.id); // the spec-0.6.2 ones use `pure`, `shares`: new support, own tests
 });
 
 test('item 4: classes on a string argument and on returns (ascending, unique, at least one; E_CANON_NAME, then E_CANON_SET)', () => {
@@ -1028,7 +1028,7 @@ test('item 10: the runner runs the new kinds and skips the same five', async () 
 });
 
 test('item 10: the licence and entitlement vectors of spec-0.5.0 (invalid ones carry an error)', async () => {
-  const ids = idsWhere((v) => (v.kind === 'licence' || v.kind === 'entitlement') && !v.valid);
+  const ids = idsWhere((v) => (v.kind === 'licence' || v.kind === 'entitlement') && !v.valid && !isNew060(v));
   assert.equal(ids.length, 9);
   await conforms(ids);
   // 8.5: the arguments are checked first, in order: each input licence, fn, issued, then the mesh's licence

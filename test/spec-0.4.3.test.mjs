@@ -134,8 +134,8 @@ test('9.2: anything malformed in declarations rejects the whole document with E_
   assert.equal(resolveMesh(m.host, { keys: { status: 200, body: JSON.stringify(k) }, mesh: { status: 200, body: m.env.mesh.https.body } }).code, 'E_KEY_DOC');
 });
 
-test('8.5 licenceTier: three open tiers in order, everything else restricted (byte for byte)', () => {
-  const tiers = { 'CC0-1.0': 1, 'PDDL-1.0': 1, MIT: 2, 'Apache-2.0': 2, 'CC-BY-4.0': 2, 'OGL-UK-3.0': 2, 'CC-BY-SA-4.0': 3, 'ODbL-1.0': 3, 'CC-BY-NC-4.0': 4, 'cc0-1.0': 4, 'mit': 4, [URL1]: 4 };
+test('8.5 licenceTier: the open tiers in order, everything else restricted (byte for byte); numbering of spec-0.6.2', () => {
+  const tiers = { 'CC0-1.0': 1, 'PDDL-1.0': 1, MIT: 3, 'Apache-2.0': 3, 'CC-BY-4.0': 3, 'OGL-UK-3.0': 3, 'CC-BY-SA-4.0': 4, 'ODbL-1.0': 4, 'CC-BY-NC-4.0': 5, 'cc0-1.0': 5, 'mit': 5, [URL1]: 5 };
   for (const [l, t] of Object.entries(tiers)) assert.equal(licenceTier(l), t, l);
   assert.equal(codeOf(() => licenceTier('MIT License')), 'E_CANON_LICENCE');
   assert.throws(() => licenceTier(5), TypeError);
