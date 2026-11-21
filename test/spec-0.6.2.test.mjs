@@ -26,7 +26,8 @@ const codeOf = (f) => {
     f();
     return 'OK';
   } catch (e) {
-    if (e instanceof DatumeshError) return e.code;
+    // By name too: the CommonJS build's DatumeshError is another class than the ESM one.
+    if (e instanceof DatumeshError || e?.name === 'DatumeshError') return e.code;
     throw e;
   }
 };
@@ -215,7 +216,7 @@ test('8.1, 4.5: the whole `public:` string, prefix included, is at most 512 char
   // The same limit in a receipt's licence (the receipt vectors) and in a declaration.
   const long = vector('receipt/licence-public-max-length');
   assert.equal(JSON.parse(long.input).licence.length, 512);
-  assert.equal(lib.verify(long.input, { keys: Object.entries(long.keys).map(([h, e]) => keysFromResponse(h, e.https.status, e.https.body)) }).ok, true);
+  assert.equal(lib.verify(long.input, Object.entries(long.keys).map(([h, e]) => keysFromResponse(h, e.https.status, e.https.body))).ok, true);
 });
 
 test('8.5: the tier table: 1 public domain, 2 public information, 3 attribution, 4 share-alike, 5 restricted', () => {
@@ -308,10 +309,18 @@ test('10.3 entitlement: a computed receipt over public inputs that carries the r
   for (const id of ids) {
     const v = vector(id);
     const ks = Object.entries(v.keys).map(([h, e]) => keysFromResponse(h, e.https.status, e.https.body));
-    const R = JSON.parse(v.input);
-    const L = inputLicences(v.input, v.receipts ?? {}, v.manifests ?? {}, ks);
-    const K = ks.find((k) => k.host === R.cell.ns.split('/')[0]);
-    const e = checkEntitlement(v.input, L, K);
+    const check = () => {
+      const R = JSON.parse(v.input);
+      const L = inputLicences(v.input, v.receipts ?? {}, v.manifests ?? {}, ks);
+      const K = ks.find((k) => k.host === R.cell.ns.split('/')[0]);
+      return checkEntitlement(v.input, L, K);
+    };
+    // The two invalid ones (invalid/entitlement-public-*) are refused with their codes, not answered.
+    if (!v.valid) {
+      assert.equal(codeOf(check), v.error, id);
+      continue;
+    }
+    const e = check();
     assert.deepEqual([e.entitled, e.reason], [v.entitled, v.reason], id);
     results[id] = e;
   }
@@ -327,7 +336,7 @@ test('10.3 entitlement: a computed receipt over public inputs that carries the r
 });
 
 test('10.3 entitlement: no new reason, the reason set is still the eight of spec-0.5.0', () => {
-  const reasons = new Set(fresh.filter((v) => v.kind === 'entitlement').map((v) => v.reason));
+  const reasons = new Set(fresh.filter((v) => v.kind === 'entitlement' && v.valid).map((v) => v.reason));
   for (const r of reasons) assert.ok(['no_inputs', 'open', 'declared', 'share_alike_conflict', 'restricted_conflict', 'not_declared', 'declaration_not_open', 'licence_mismatch'].includes(r), r);
 });
 
@@ -335,6 +344,6 @@ test('a receipt with a public: licence verifies; a malformed one is E_CANON_LICE
   const ok = vector('receipt/licence-public');
   const ks = (v) => Object.entries(v.keys).map(([h, e]) => keysFromResponse(h, e.https.status, e.https.body));
   assert.equal(JSON.parse(ok.input).licence.startsWith('public:'), true);
-  assert.equal(lib.verify(ok.input, { keys: ks(ok) }).ok, true);
+  assert.equal(lib.verify(ok.input, ks(ok)).ok, true);
   for (const v of fresh.filter((x) => x.kind === 'receipt' && !x.valid)) assert.equal(codeOf(() => lib.canonicalize(v.input, 'receipt')), v.error, v.id);
 });

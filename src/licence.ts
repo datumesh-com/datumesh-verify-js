@@ -32,16 +32,25 @@ export interface EntitlementResult {
   licence: string | null;
 }
 
-/** SPEC 8.5: the open tiers, each in its listed order (least to most demanding). */
+/**
+ * SPEC 8.5: the listed licences of the open tiers 1, 3 and 4, each tier in its listed order (least
+ * to most demanding). Tier 2 (public information, since spec-0.6.2) is every `public:<https URL>`,
+ * so its entry is empty: it is matched by prefix, and its greatest member is taken byte for byte.
+ */
 export const LICENCE_TIERS: readonly (readonly string[])[] = [
   ['CC0-1.0', 'PDDL-1.0'],
+  [],
   ['MIT', 'Apache-2.0', 'CC-BY-4.0', 'OGL-UK-3.0'],
   ['CC-BY-SA-4.0', 'ODbL-1.0'],
 ];
 
-function tierOf(licence: string): 1 | 2 | 3 | 4 {
-  for (let i = 0; i < 3; i++) if (LICENCE_TIERS[i].includes(licence)) return (i + 1) as 1 | 2 | 3;
-  return 4;
+type Tier = 1 | 2 | 3 | 4 | 5;
+
+/** A licence string already checked by 8.1 (`checkLicence`). */
+function tierOf(licence: string): Tier {
+  if (licence.startsWith('public:')) return 2;
+  const i = LICENCE_TIERS.findIndex((tier) => tier.includes(licence));
+  return i < 0 ? 5 : ((i + 1) as Tier);
 }
 
 function licenceArg(l: unknown, what: string): string {
@@ -51,11 +60,11 @@ function licenceArg(l: unknown, what: string): string {
 }
 
 /**
- * The tier of a licence (SPEC 8.5): 1 public domain, 2 attribution, 3 share-alike, 4 restricted
- * (any https:// URL and any other identifier). Compared byte for byte: `cc0-1.0` is restricted.
+ * The tier of a licence (SPEC 8.5): 1 public domain, 2 public information (`public:`), 3 attribution,
+ * 4 share-alike, 5 restricted (any https:// URL and any other identifier). Compared byte for byte: `cc0-1.0` is restricted.
  * Throws DatumeshError (E_CANON_LICENCE, E_CANON_LIMIT) for a string that is not a licence by 8.1.
  */
-export function licenceTier(licence: string): 1 | 2 | 3 | 4 {
+export function licenceTier(licence: string): Tier {
   return tierOf(licenceArg(licence, 'licence'));
 }
 
@@ -84,8 +93,8 @@ function rule(L: readonly string[], D: Declarations, fn: string, issued: string,
   // 1. No inputs: the mesh's own licence.
   if (L.length === 0) return { licence: meshLicence, reason: 'no_inputs' };
   const distinct = [...new Set(L)];
-  const shareAlike = distinct.filter((l) => tierOf(l) === 3);
-  const restricted = distinct.filter((l) => tierOf(l) === 4);
+  const shareAlike = distinct.filter((l) => tierOf(l) === 4);
+  const restricted = distinct.filter((l) => tierOf(l) === 5);
   // 2. Share-alike with a different share-alike licence, or with any restricted one.
   if (shareAlike.length > 0 && (shareAlike.length > 1 || restricted.length > 0)) return { licence: null, reason: 'share_alike_conflict' };
   // 3. Two different restricted licences.
@@ -100,10 +109,14 @@ function rule(L: readonly string[], D: Declarations, fn: string, issued: string,
     if (!naming.some((e) => e.valid_from <= issued && (e.valid_to === undefined || issued < e.valid_to))) return { licence: null, reason: 'declaration_not_open' };
     return { licence: r, reason: 'declared' };
   }
-  // 5. Open inputs only: the highest tier present, and in it the identifier listed last.
-  for (let t = 2; t >= 0; t--) {
-    const present = LICENCE_TIERS[t].filter((l) => distinct.includes(l));
-    if (present.length) return { licence: present[present.length - 1], reason: 'open' };
+  // 5. Open inputs only: the highest tier present. In tier 2 the byte-greatest public: licence
+  // (spec-0.6.2); elsewhere the identifier listed last.
+  for (let t = 4; t >= 1; t--) {
+    const present = distinct.filter((l) => tierOf(l) === t);
+    if (!present.length) continue;
+    if (t === 2) return { licence: present.reduce((a, b) => (b > a ? b : a)), reason: 'open' };
+    const listed = LICENCE_TIERS[t - 1].filter((l) => present.includes(l));
+    return { licence: listed[listed.length - 1], reason: 'open' };
   }
   /* c8 ignore next */
   throw new Error('unreachable: every licence has a tier');

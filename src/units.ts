@@ -30,6 +30,21 @@ export function isUnitLiteral(s: unknown): boolean {
   return typeof s === 'string' && (LITERAL.has(s) || isIndexUnit(s));
 }
 
+/** The `per` side of a rate (units.md 1, 2.3): a currency code or the literal `shares`. */
+export function isRatePer(s: unknown): boolean {
+  return s === 'shares' || isCurrency(s);
+}
+
+/**
+ * The resolved form of a rate (units.md 3, since spec-0.6.2): `<of>/<per>`, a currency code, one
+ * `/`, then a currency code or `shares`. Only a whole-unit argument value may take it, and it is
+ * split at its single `/` on resolution alone; a listed literal such as `m/s` is never split.
+ */
+export function isRateForm(s: string): boolean {
+  const parts = s.split('/');
+  return parts.length === 2 && isCurrency(parts[0]) && isRatePer(parts[1]);
+}
+
 const isRef = (u: JsonObject): boolean => Object.keys(u).length === 1 && has(u, 'arg') && typeof u.arg === 'string';
 
 /**
@@ -69,11 +84,16 @@ export function canonUnit(u: JsonValue, args: JsonObject, path: string): void {
   }
   const o = u as JsonObject;
   if (has(o, 'arg')) return checkRef(o, path);
-  for (const side of ['of', 'per']) {
+  // `of` is a currency; `per` is a currency or `shares` (units.md 1). `shares` is not an `of`.
+  const sides: [string, (s: unknown) => boolean, string][] = [
+    ['of', isCurrency, "a rate's `of` is a currency code"],
+    ['per', isRatePer, "a rate's `per` is a currency code or shares"],
+  ];
+  for (const [side, ok, what] of sides) {
     const v = o[side];
     const p = memberPath(path, side);
     if (typeof v === 'string') {
-      if (!isCurrency(v)) fail('E_CANON_UNIT', `a rate side is a currency code: ${JSON.stringify(v)}`, p);
+      if (!ok(v)) fail('E_CANON_UNIT', `${what}: ${JSON.stringify(v)}`, p);
     } else checkRef(v as JsonObject, p);
   }
 }
@@ -82,12 +102,14 @@ export function canonUnit(u: JsonValue, args: JsonObject, path: string): void {
  * units.md section 3: the unit of one cell's value, for a descriptor and a cell that have
  * passed validation and whose fn_hash matches. `returns` is the signature's `returns`.
  * A referenced argument must be bound (E_ARG_MISSING), not a slice (E_SLICE), of its declared
- * type (E_ARG_TYPE), and a literal unit (E_CANON_UNIT); on a rate side, a currency.
+ * type (E_ARG_TYPE), and a listed unit or, as a whole unit, a rate's resolved form (E_CANON_UNIT);
+ * on a rate side, a currency, and for `per`, also `shares`.
  */
 export function resolveUnit(returns: JsonValue, cellArgs: JsonObject, path: string, argsPath: string): string | null {
   if (!isObject(returns)) return null; // only a number return is an object, and only it has a unit
   const u = returns.unit as JsonValue;
-  const side = (v: JsonValue, p: string, currency: boolean): string => {
+  // A referenced argument's value: a listed unit or, for a whole unit, a rate's resolved form.
+  const side = (v: JsonValue, p: string, ok: (s: string) => boolean, what: string): string => {
     if (typeof v === 'string') return v; // a literal, already checked by canonUnit
     const name = (v as JsonObject).arg as string;
     const ap = memberPath(argsPath, name);
@@ -97,16 +119,15 @@ export function resolveUnit(returns: JsonValue, cellArgs: JsonObject, path: stri
     const scalar = a as JsonObject;
     if (scalar.type !== 'string') fail('E_ARG_TYPE', `${name} is declared string`, ap);
     const value = scalar.value as string;
-    if (currency ? !isCurrency(value) : !isUnitLiteral(value)) {
-      fail('E_CANON_UNIT', `argument ${name} is not ${currency ? 'a currency code' : 'a unit'}: ${JSON.stringify(value)}`, p);
-    }
+    if (!ok(value)) fail('E_CANON_UNIT', `argument ${name} is not ${what}: ${JSON.stringify(value)}`, p);
     return value;
   };
+  const isWhole = (s: string) => isUnitLiteral(s) || isRateForm(s);
   const p = memberPath(path, 'unit');
   if (typeof u === 'string') return u;
   const o = u as JsonObject;
-  if (has(o, 'arg')) return side(o, p, false);
-  const of = side(o.of, memberPath(p, 'of'), true);
-  const per = side(o.per, memberPath(p, 'per'), true);
+  if (has(o, 'arg')) return side(o, p, isWhole, 'a unit');
+  const of = side(o.of, memberPath(p, 'of'), isCurrency, 'a currency code');
+  const per = side(o.per, memberPath(p, 'per'), isRatePer, 'a currency code or shares');
   return `${of}/${per}`;
 }

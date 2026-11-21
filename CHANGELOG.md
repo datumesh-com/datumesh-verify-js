@@ -3,6 +3,19 @@
 Releases of `@datumesh/verify`. Earlier releases are described in the commit log and, for the
 specification side, in SPEC.md section 14.
 
+## 0.6.2 (unreleased)
+
+Conforms to the Datumesh specification revision `spec-0.6.2` (spec commit `39d6849`). The vector
+set is 1870 vectors: the 1148 this library runs pass (the 1024 of spec-0.6.1 and the 124 new ones:
+unit 31, function 19, licence 39, entitlement 15, receipt 15, envelope 5), and the 722
+formula-dialect vectors (the 35 new `formula` and `formula-eval` included) are skipped as before.
+
+**Compatibility.** A mesh that serves a function with `shares` or `pure` as a unit, a rate per `shares`, or a whole-unit argument that takes a rate's form, or a receipt or computed receipt with a `public:` licence, is refused by clients on @datumesh/verify < 0.6.2 (`E_CANON_UNIT`, `E_CANON_LICENCE`). Every receipt signed before verifies unchanged, and a named `test_case` cell is an ordinary stored cell.
+
+- **Units `shares` and `pure`** (SPEC 7.1, units.md 1 to 3). `shares` (a number of shares) and `pure` (dimensionless) are literal units; a rate's `per` may be `shares`; a whole-unit argument reference may resolve to a rate's form `<of>/<per>`, split at its single `/` on resolution only. `resolvedUnit` gives `"USD/shares"` for money per share. The embedded unit list is regenerated from `spec/units.md`.
+- **Public licences** (SPEC 8.1, 8.5, 10.3). `public:<https URL>` (at most 512 characters in all) is tier 2, public information: open, needs no declaration, sits between public domain and attribution, and of several different ones the byte-greatest is kept. Tiers 3 to 5 are the former tiers 2 to 4 renumbered; `licenceTier` gives the new numbers. Entitlement gives a `public:` licence the reason `open`.
+- **Versions.** `VERSION` and the package are `0.6.2`; `SPEC_VERSION` is `spec-0.6.2`.
+
 ## 0.6.1 — spec-0.6.1
 
 Conforms to the Datumesh specification revision `spec-0.6.1` (spec commit `42979b5`). The vector

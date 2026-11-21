@@ -80,7 +80,8 @@ test('every currency is accepted on either side of a rate; other literals are no
   }
   for (const u of [...groups.physical, ...groups.ratio, 'index:2015=100']) {
     assert.equal(fnCode(ret({ of: u, per: 'EUR' })), 'E_CANON_UNIT', u);
-    assert.equal(fnCode(ret({ of: 'EUR', per: u })), 'E_CANON_UNIT', u);
+    // spec-0.6.2 (units.md 1): `shares` is the one non-currency `per`; `pure` is not.
+    assert.equal(fnCode(ret({ of: 'EUR', per: u })), u === 'shares' ? 'OK' : 'E_CANON_UNIT', u);
   }
 });
 
@@ -203,7 +204,9 @@ test('resolvedUnit: lookup, slices, argument checks and the order of checks', ()
   assert.equal(U(conv, (a) => (a.base = { type: 'string', value: 'dollars' })), 'USD');
   // A referenced value may be any literal unit, but a rate side must be a currency.
   for (const u of ['index:2015=100', 'count', '1', 'm/s', 'degC', 'GRD']) assert.equal(U(conv, (a) => (a.quote.value = u)), u);
-  for (const u of ['USD/EUR', 'usd', 'dollars', '', 'index:2015=0']) assert.equal(R(conv, (a) => (a.quote.value = u)), 'E_CANON_UNIT', u);
+  // spec-0.6.2 (units.md 3): a whole-unit value may be a rate's resolved form, so 'USD/EUR' is a unit here.
+  assert.equal(U(conv, (a) => (a.quote.value = 'USD/EUR')), 'USD/EUR');
+  for (const u of ['usd', 'dollars', '', 'index:2015=0']) assert.equal(R(conv, (a) => (a.quote.value = u)), 'E_CANON_UNIT', u);
   for (const u of ['kg', 'index:2015=100', '1']) assert.equal(R(fx, (a) => (a.quote.value = u)), 'E_CANON_UNIT', u);
   // Per referenced argument, of before per: missing, slice, type, value.
   assert.equal(R(fx, (a) => delete a.quote), 'E_ARG_MISSING');

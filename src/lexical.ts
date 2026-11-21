@@ -250,12 +250,20 @@ const SPDX_RE = /^[A-Za-z0-9][A-Za-z0-9.+-]*$/;
 export const URL_RE = /^https:\/\/[!-~]+$/;
 
 /**
- * SPEC 8.1 `licence`: an SPDX licence identifier or an https:// URL. SPEC.md gives no grammar;
+ * SPEC 8.1 `licence`: an SPDX licence identifier, an https:// URL, or (since spec-0.6.2) a
+ * `public:<https URL>`. SPEC.md gives no grammar;
  * this follows schemas/receipt.schema.json (and the reference tool): an identifier matches
  * [A-Za-z0-9][A-Za-z0-9.+-]* (at most 64 characters), a URL is "https://" followed by one or more
- * printable ASCII characters other than space (at most 512). Grammar before length.
+ * printable ASCII characters other than space (at most 512). A `public:` licence is `public:`
+ * followed by such a URL, and its whole string, prefix included, is at most 512 characters.
+ * Grammar before length.
  */
 export function checkLicence(s: string, path: string): void {
+  if (s.startsWith('public:')) {
+    if (!URL_RE.test(s.slice('public:'.length))) fail('E_CANON_LICENCE', 'public licence is public: followed by an https URL', path);
+    if (s.length > LIMITS.licence_url) fail('E_CANON_LIMIT', 'public licence too long', path);
+    return;
+  }
   if (s.startsWith('https://')) {
     if (!URL_RE.test(s)) fail('E_CANON_LICENCE', 'licence URL has characters outside printable ASCII', path);
     if (s.length > LIMITS.licence_url) fail('E_CANON_LIMIT', 'licence URL too long', path);
