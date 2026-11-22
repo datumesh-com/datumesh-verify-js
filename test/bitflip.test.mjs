@@ -41,7 +41,7 @@ for (const v of receipts) {
 }
 
 test('bit flip totals', () => {
-  assert.equal(receipts.length, 44); // 18 of spec-0.3.0 + 13 slice-lineage receipts + 2 of spec-0.4.3 (keydoc-declarations, unrooted-key-supplied); + 2 of spec-0.6.0 (relayed-full, relayed-required); + 5 of spec-0.6.1 (DNS segments, test_case); + 4 of spec-0.6.2 (licence-public x2, test-case-named x2)
+  assert.equal(receipts.length, 48); // spec-0.7.0 draft (8ca67ea): + 4 withdrawals (primary, relayed, max-length, non-ascii); 18 of spec-0.3.0 + 13 slice-lineage receipts + 2 of spec-0.4.3 (keydoc-declarations, unrooted-key-supplied); + 2 of spec-0.6.0 (relayed-full, relayed-required); + 5 of spec-0.6.1 (DNS segments, test_case); + 4 of spec-0.6.2 (licence-public x2, test-case-named x2)
   assert.ok(flips > 50000, `ran ${flips} flips`);
   assert.equal(sigFlips, receipts.length * 512);
   console.log(`DIAG: canonical-byte flips: ${flips}; signature flips: ${sigFlips}; codes: ${JSON.stringify(codes)}`);

@@ -45,7 +45,7 @@ async function conforms(ids) {
   }
 }
 const idsWhere = (f) => all.filter(f).map((v) => v.id);
-const isNew060 = (v) => /^spec-0\.6\.[012]/.test(v.description ?? ''); // build2-part1: the new vectors (0.6.0, 0.6.1, 0.6.2) are not part of the older blocks
+const isNew060 = (v) => /^(spec-0\.6\.[012]|spec-0\.7\.0|classes-round)/.test(v.description ?? ''); // build2-part1: the new vectors (0.6.0, 0.6.1, 0.6.2; and, at datumesh-spec-cr 8ca67ea, those of the classes round and of spec-0.7.0) are not part of the older blocks
 
 /** Probes: the reference tool's verdict for each (item, vector); `success` means accepted. */
 const probes = gunzipSync(readFileSync(join(root, 'test', 'fixtures', 'oracle-probes-0.5.0.jsonl.gz'))).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -79,7 +79,7 @@ test('versions: both builds and package.json agree (spec-0.5.0 and 0.5.1 until b
 // build2-part1: the submodule is at 640898c (spec-0.6.0, vectors only); the spec-0.5.0 set of 1474 vectors is the ones whose description
 // does not start with "spec-0.6.0" (the set of 0.6.0's own is counted in test/spec-0.6.0.test.mjs).
 test('the spec-0.5.0 set (c8896ad) is still all there: 1474 vectors, none of them changed', () => {
-  assert.equal(all.filter((v) => !isNew060(v)).length, 1474);
+  assert.equal(all.filter((v) => !isNew060(v)).length, 1472); // 1474 until the classes round (datumesh-spec-cr 8ca67ea) rewrote two of them (the K5 formula vectors: their description now says classes-round)
 });
 
 test('both builds export the new functions', () => {
@@ -539,7 +539,7 @@ const classVectors = all.filter((v) => v.kind === 'class');
 const classEnv = (v, over = {}) => ({ ...v.env, ...over });
 
 test('item 5: the class vectors (14 valid, 36 invalid at spec-0.6.1; 12 and 33 at spec-0.5.0)', async () => {
-  assert.equal(classVectors.length, 50);
+  assert.equal(classVectors.length, 52); // classes round: + 2 (1 valid, 1 invalid)
   await conforms(classVectors.map((v) => v.id));
 });
 

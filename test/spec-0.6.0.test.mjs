@@ -65,18 +65,18 @@ const ids = (kind, valid) => fresh.filter((v) => v.kind === kind && (valid === u
 // Versions, the submodule, the changelog
 // ------------------------------------------------------------------------------------------
 
-test('versions name spec-0.6.2 and 0.6.2 (both builds, package.json)', () => {
-  assert.equal(lib.SPEC_VERSION, 'spec-0.6.2');
-  assert.equal(cjs.SPEC_VERSION, 'spec-0.6.2');
-  assert.equal(lib.VERSION, '0.6.2');
-  assert.equal(cjs.VERSION, '0.6.2');
+test('versions name spec-0.7.0 and 0.7.0 (both builds, package.json)', () => {
+  assert.equal(lib.SPEC_VERSION, 'spec-0.7.0');
+  assert.equal(cjs.SPEC_VERSION, 'spec-0.7.0');
+  assert.equal(lib.VERSION, '0.7.0');
+  assert.equal(cjs.VERSION, '0.7.0');
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.6.2');
-  assert.equal(pkg.datumesh.spec, 'spec-0.6.2');
+  assert.equal(pkg.version, '0.7.0');
+  assert.equal(pkg.datumesh.spec, 'spec-0.7.0');
 });
 
-test('the spec-0.6.0 vectors are all still there: 1569 of the 1870 (the 142 of spec-0.6.1 and the 159 of spec-0.6.2 are not 0.6.0 vectors), 95 of them new (11 call, skipped)', () => {
-  assert.equal(all.filter((v) => !/^spec-0\.6\.[12]/.test(v.description)).length, 1569);
+test('the spec-0.6.0 vectors are all still there: 1567 of the 2134 (the 142 of spec-0.6.1, the 159 of spec-0.6.2, and the vectors of the classes round and the 0.7 round, spec-0.7.0 draft 8ca67ea, are not 0.6.0 vectors), 95 of them new (11 call, skipped)', () => {
+  assert.equal(all.filter((v) => !/^(spec-0\.6\.[12]|spec-0\.7\.0|classes-round)/.test(v.description)).length, 1567);
   assert.equal(fresh.length, 95);
   assert.equal(fresh.filter((v) => v.kind === 'call').length, 11);
   assert.equal(fresh.filter((v) => !SKIPPED_KINDS.includes(v.kind)).length, 84);
