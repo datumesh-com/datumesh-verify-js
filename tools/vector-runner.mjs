@@ -27,6 +27,7 @@ export const OUTPUTS = {
   class: ['flattened', 'class_hash'], // since spec-0.5.0: define a class, flattened and hashed (16.2)
   normalisation: [], // since spec-0.5.0: a valid vector is canonical under its rule (16.4); no outputs
   key: ['decoded', 'object', 'object_id', 'class_hash'], // since spec-0.5.0: an object key string decoded (16.5); object and object_id only for a vector given class_hash (c8896ad), class_hash then echoed as the reference's output form has it
+  'find-result': [], // since the classes round (C2): a find result's publisher, source and facets pass 16.8; no outputs
   describe: [], // since spec-0.5.0: a describe answer passes 16.8; no outputs
   define: ['canonical', 'sha256'], // since spec-0.5.0: the define-time check of a function (2.5)
 };
@@ -196,6 +197,9 @@ export function makeRunner(lib, sha256) {
         }
         case 'describe':
           lib.checkDescribe(v.input, v.classes, v.functions); // c8896ad (16.8 step 6): the method functions held, when the vector has them
+          break;
+        case 'find-result':
+          lib.checkFindResult(v.input); // the classes round (C2): E_DESCRIBE for a failure
           break;
         case 'define': {
           const r = lib.checkDefine(v.input, v.name);

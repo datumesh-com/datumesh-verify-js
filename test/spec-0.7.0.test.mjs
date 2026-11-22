@@ -142,12 +142,14 @@ test('a withdrawal is checked as any stored receipt: signature, publisher, time 
 test('not_covered with a withdrawal: receipt, trust and reason; trust and receipt hash are the receipt\'s', () => {
   const r = nc(NCBODY);
   assert.deepEqual([r.ok, r.code, r.outcome, r.trust, r.receiptHash], [true, 'OK', 'not_covered', 'primary', NC.receipt_hash]);
+  assert.equal(r.reason, NCBODY.reason); // the withdrawal's `withdrawn` text
 });
 
 test('a relayed withdrawal (source) is trust relayed', () => {
   const v = vector('envelope/not-covered-withdrawn-relayed');
   const r = nc(JSON.parse(v.input), v.request, receiptKeys(lib, v));
   assert.deepEqual([r.ok, r.trust], [true, 'relayed']);
+  assert.equal(r.reason, JSON.parse(v.input).reason);
 });
 
 test('receipt, trust and reason go together; reason is the withdrawal\'s text', () => {
@@ -205,6 +207,7 @@ test('reason without a receipt (a label\'s answer, 16.7): reason alone, non-empt
   assert.deepEqual(Object.keys(body).sort(), ['outcome', 'reason']);
   const r = nc(body, v.request, keys);
   assert.deepEqual([r.ok, r.code, r.trust, r.receiptHash], [true, 'OK', null, null]);
+  assert.equal(r.reason, body.reason);
   for (const bad of [{ reason: '' }, { reason: 5 }, { reason: 'x'.repeat(1025) }, { trust: 'primary' }, { fault: 'E_FORMULA_ABSENT' }, { error: 'E_NAME_UNBOUND' }]) {
     assert.equal(nc({ ...body, ...bad }, v.request, keys).code, 'E_ENVELOPE', JSON.stringify(bad));
   }
