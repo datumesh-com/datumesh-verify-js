@@ -39,7 +39,7 @@ test('the vector set is complete (2134 vectors at spec-0.7.0 draft, datumesh-spe
   for (const v of vectors.filter((x) => x.kind === 'mesh' && x.valid)) assert.ok(v.bindings !== undefined && v.endpoints !== undefined, v.id);
   // SPEC 14 spec-0.4.0: 18 slice vectors (11 valid, 7 invalid), 30 slice-lineage receipts (13, 17).
   assert.deepEqual([count('slice', true), count('slice', false)], [11, 7]);
-  assert.equal(vectors.filter((v) => v.kind === 'receipt' && /^(receipt\/slice-|invalid\/receipt-slice-)/.test(v.id)).length, 30); // not invalid/receipt-slice (spec-0.1.1)
+  assert.equal(vectors.filter((v) => v.kind === 'receipt' && /^(receipt\/slice-|invalid\/receipt-slice-)/.test(v.id)).length, 31); // 6d0a5c5: + receipt/slice-range-tx-after-members; not invalid/receipt-slice (spec-0.1.1)
 });
 
 test('a skipped vector\'s line is exactly {"id", "error": null, "skipped": "<kind>"} (SPEC 11, crosscheck/README.md)', () => {
