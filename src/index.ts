@@ -18,12 +18,12 @@ export { resolveMesh, MESH_ENDPOINTS, type MeshResult, type DocumentResponse } f
 export { parseUri, formatUri, httpsUrl, type CellRef, type TypedScalar, type Signature, type Unit, type UnitRef } from './uri.js';
 export { keysFromResponse, keysFromDocument, fetchKeys, FETCH_TIMEOUT_MS, FETCH_MAX_BYTES, type KeysResult, type KeyEntry, type KeyMap, type KeySource, type Declarations, type DeclarationEntry } from './keys.js';
 export { inheritLicence, checkEntitlement, inputLicences, isUnrooted, licenceTier, LICENCE_TIERS, type LicenceResult, type LicenceReason, type EntitlementResult, type EntitlementReason } from './licence.js';
-export { defineClass, classHash, checkKeyNormalisation, parseObjectKey, formatObjectKey, objectJson, objectId, shortId, checkDescribe, checkDefine, KEY_NORMALISATIONS, type KeyNormalisation, type ClassEnv, type ClassDefinition, type DecodedObject, type DescribeResult, type DescribeTests, type DescribeSource } from './classes.js';
+export { defineClass, classHash, checkKeyNormalisation, parseObjectKey, formatObjectKey, objectJson, objectId, shortId, checkDescribe, checkDefine, checkFindResult, KEY_NORMALISATIONS, type KeyNormalisation, type ClassEnv, type ClassDefinition, type DecodedObject, type DescribeResult, type DescribeTests, type DescribeSource } from './classes.js';
 export type { Kind } from './validate.js';
 export type { JsonValue } from './json.js';
 
 /** Library version. */
-export const VERSION = '0.6.2';
+export const VERSION = '0.7.0';
 
 function parseAndValidate(input: unknown, kind: Kind | undefined | null): { value: JsonValue; kind: Kind } {
   if (kind !== undefined && kind !== null && !KINDS.includes(kind)) throw new TypeError(`unknown kind ${JSON.stringify(kind)}; expected one of ${KINDS.join(', ')}`);

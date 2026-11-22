@@ -1,7 +1,7 @@
 // Structure (SPEC 10.1 step 2, E_SCHEMA), canonical form (step 3) and receipt consistency
 // (step 4) for every kind of Datumesh object. Within a step members are examined in JCS order,
 // depth first; at each object its member set is checked before its members.
-import { fail } from './errors.js';
+import { DatumeshError, fail } from './errors.js';
 import { has, isObject, memberPath, sortedKeys, type JsonObject, type JsonValue } from './json.js';
 import {
   LIMITS,
@@ -106,7 +106,8 @@ export function structSignature(v: JsonValue, path: string): void {
     // SPEC 7 (since spec-0.5.0): classes, default and key_normalisation are structure, checked here
     // before any canonical-form rule.
     if (has(d, 'classes')) structClasses(d.classes, memberPath(p, 'classes'));
-    if (has(d, 'default') && d.default !== 'asof') fail('E_SCHEMA', 'default is "asof", the only value', memberPath(p, 'default'));
+    // Since spec-0.7.0 (K13, 7): a default is "asof" or a literal, a lexical value of the argument's type.
+    if (has(d, 'default') && d.default !== 'asof') literalDefault(d.type, d.default, memberPath(p, 'default'));
     if (has(d, 'key_normalisation') && !isKeyRule(d.key_normalisation, false)) {
       fail('E_SCHEMA', 'key_normalisation is one of the rules of 16.4 other than none (absent means none)', memberPath(p, 'key_normalisation'));
     }
@@ -206,9 +207,16 @@ function checkHttpsUrl(u: string, path: string): void {
   if (u.length > LIMITS.licence_url) fail('E_CANON_LIMIT', 'the URL is longer than 512 characters', path);
 }
 
+/**
+ * SPEC 8.1 (since spec-0.7.0, R1): a withdrawal is the null version. It has `withdrawn` (a
+ * non-empty string) in place of `type` and `value`, and is a stored cell's, so `inputs` is empty.
+ */
+const WITHDRAWAL_MEMBERS: readonly string[] = [...RECEIPT_MEMBERS.filter((m) => m !== 'type' && m !== 'value'), 'withdrawn'];
+
 function structReceipt(v: JsonValue, path: string): void {
   const o = expectObject(v, path);
-  members(o, RECEIPT_MEMBERS, ['source'], path);
+  const withdrawal = has(o, 'withdrawn');
+  members(o, withdrawal ? WITHDRAWAL_MEMBERS : RECEIPT_MEMBERS, ['source'], path);
   for (const k of sortedKeys(o)) {
     const p = memberPath(path, k);
     switch (k) {
@@ -218,8 +226,12 @@ function structReceipt(v: JsonValue, path: string): void {
       case 'inputs': {
         const a = o.inputs;
         if (!Array.isArray(a) || a.some((x) => typeof x !== 'string')) fail('E_SCHEMA', 'inputs must be an array of strings', p);
+        if (withdrawal && a.length > 0) fail('E_SCHEMA', 'a withdrawal is a stored cell\'s: inputs is empty', p);
         break;
       }
+      case 'withdrawn':
+        if (typeof o.withdrawn !== 'string' || o.withdrawn === '') fail('E_SCHEMA', 'withdrawn is a non-empty string: the reason', p);
+        break;
       case 'valid':
         structArgs(o.valid, p);
         break;
@@ -280,6 +292,26 @@ function canonStringSet(a: string[], path: string, each: (s: string, p: string) 
   if (a.length > limit) fail('E_CANON_LIMIT', `more than ${limit} ${what}`, path);
 }
 
+/**
+ * SPEC 7 (since spec-0.7.0, K13): a literal default is a JSON string that is a lexical value of
+ * the argument's type (a boolean's is "true" or "false"); anything else is E_SCHEMA (step 2). A
+ * type outside the list is checked by the type rules of step 3.
+ */
+function literalDefault(type: unknown, value: unknown, path: string): void {
+  if (typeof value !== 'string') fail('E_SCHEMA', 'a literal default is a lexical value, a JSON string (or "asof")', path);
+  if (type === 'boolean') {
+    if (value !== 'true' && value !== 'false') fail('E_SCHEMA', `${value} is not a boolean (7)`, path);
+    return;
+  }
+  if (!isTypeName(type) || type === 'blob') return;
+  try {
+    checkTypedValue(type, value, path);
+  } catch (e) {
+    if (e instanceof DatumeshError) fail('E_SCHEMA', `${value} is not a valid ${type} (7)`, path);
+    throw e;
+  }
+}
+
 export function canonSignature(sig: JsonObject, path: string): void {
   const argsPath = memberPath(path, 'args');
   const args = sig.args as JsonObject;
@@ -304,8 +336,8 @@ export function canonSignature(sig: JsonObject, path: string): void {
       if (d.type !== 'string') fail('E_CANON_TYPE', 'classes is for string arguments', memberPath(p, 'classes'));
       canonClasses(d.classes as string[], memberPath(p, 'classes'));
     }
-    if (has(d, 'default') && !((d.type === 'date' || d.type === 'instant') && d.valid === true)) {
-      fail('E_CANON_TYPE', 'default is for a valid-time date or instant argument', memberPath(p, 'default'));
+    if (d.default === 'asof' && !((d.type === 'date' || d.type === 'instant') && d.valid === true)) {
+      fail('E_CANON_TYPE', 'the asof default is for a valid-time date or instant argument', memberPath(p, 'default'));
     }
     if (has(d, 'key_normalisation') && (d.type !== 'string' || has(d, 'classes'))) {
       fail('E_CANON_TYPE', 'key_normalisation is for a string argument without classes', memberPath(p, 'key_normalisation'));
@@ -421,6 +453,9 @@ function canonReceipt(o: JsonObject, path: string): void {
         break;
       case 'summary':
         if (v === '') fail('E_CANON_STRING', 'summary must not be empty', p);
+        checkString(v as string, p, { limit: LIMITS.summary });
+        break;
+      case 'withdrawn': // since spec-0.7.0: the reason, with the string rules and the summary limit
         checkString(v as string, p, { limit: LIMITS.summary });
         break;
       case 'type':

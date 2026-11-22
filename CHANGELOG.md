@@ -3,7 +3,23 @@
 Releases of `@datumesh/verify`. Earlier releases are described in the commit log and, for the
 specification side, in SPEC.md section 14.
 
-## 0.6.2 (unreleased)
+## 0.7.0 — spec-0.7.0
+
+Conforms to the Datumesh specification revision `spec-0.7.0` (draft; spec commit `99f2493`, datumesh-spec-cr 99f2493). The vector set is 2134 vectors: the 1342 this library runs pass, and the 792 formula-evaluator vectors (formula, formula-eval, excel, decimal, call) are skipped as before. It also carries the `spec-0.6.2` round (below), which was not released on its own.
+
+**Compatibility.** A mesh that serves a withdrawal (a receipt with `withdrawn`), a not_covered answer with a receipt, slice members in a whatif request, a `label_fold` key rule, facets, extensions, a catalogue describe answer, or a find result is unreadable by clients on @datumesh/verify < 0.7.0 (`E_SCHEMA`, `E_ENVELOPE`, `E_DESCRIBE`, `E_KEY_NORMALISATION`). **Breaking** (K5): an inherited method reads the cell of the class that defines it, and binding a class binds only its own methods (SPEC 16.3). A library before this round that reads an inherited method by its subclass's name gets `E_NAME_UNBOUND` or `E_FORMULA_UNRESOLVED` (formula evaluators; this library evaluates no functions). Every receipt signed before verifies unchanged.
+
+- **Withdrawal** (SPEC 8.1, 5.5, 10.1; R1). A receipt may carry `withdrawn` (a non-empty reason, 1024 bytes at most, the string rules of 3.5) in place of `type` and `value`; `inputs` is then empty. It verifies through steps 1 to 6 like any stored receipt (`verify` gives `ok`, level `signed`). `not_covered` may carry such a receipt with `trust` and `reason` (the withdrawn text); `checkEnvelope` gives `outcome` `not_covered`, `trust`, `receiptHash`, and `reason`. A label whose lookup cell is withdrawn is a `not_covered` with `reason` alone (16.7). `reason` is a not_covered result's property but not an enumerable member, so the result's member list is the same for every outcome.
+- **Slice members in whatif** (SPEC 5.9, 7.3; R3). An override may be `{slice, members}` (the slice's whole member set, `{cell, value}` entries sorted by cell id, each cell once; an empty list is valid). The scenario echoes it, canonically. A malformed request description with `members` is a `TypeError`. A bad_request with `E_SLICE_MEMBER` (a member that is not one of the slice, or members with add or remove) is accepted without overrides in the request.
+- **Label folding** (SPEC 16.4, K8). `checkKeyNormalisation('label_fold', text)` checks a label against its folding (full Unicode case folding, NFC, single spaces, no leading or trailing space). `KEY_NORMALISATIONS` gains `label_fold` last (seven rules); a class key never uses it.
+- **Literal defaults** (SPEC 7, K13). A function argument's `default` may be a lexical value of its type (a JSON string; a boolean's is "true" or "false") as well as `"asof"`.
+- **Chains** (SPEC 16.7, K10). A `resolved` resolution may be `kind` `chain` (with `asof`, like a lookup).
+- **Facets, extensions, labels, catalogue** (SPEC 16.8, 9.6; C2, C7, D121 to D122). Class, function and find-result answers may carry `facets`; object answers may carry `extensions` and, for `N[label]`, `resolved`; `describe` of a catalogue root (`kind` `catalog`) is checked by `checkDescribe`. A method's `fn` may name its defining class (`D/<method>`, 16.3).
+- **Find results** (SPEC 9.6, C2). `checkFindResult(result)` checks a find result's `facets`, `publisher` and `source`; it throws `DatumeshError` `E_DESCRIBE` like `checkDescribe`.
+- **Describe classes and functions.** `checkDescribe(answer, classes?, functions?)`: `classes` is required for a class or object answer (an empty object when none is held) and not for a function or catalogue answer.
+- **Versions.** `VERSION` and the package are `0.7.0`; `SPEC_VERSION` is `spec-0.7.0`.
+
+## 0.6.2 (part of 0.7.0)
 
 Conforms to the Datumesh specification revision `spec-0.6.2` (spec commit `39d6849`). The vector
 set is 1870 vectors: the 1148 this library runs pass (the 1024 of spec-0.6.1 and the 124 new ones:

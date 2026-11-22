@@ -2,10 +2,15 @@
 // of a value under one of them. A value that is not canonical is rejected, never repaired.
 import { DatumeshError, fail } from './errors.js';
 import { checkString } from './lexical.js';
-import { codePoints, decomposedCodePoints } from './unicode.js';
+import { codePoints, decomposedCodePoints, nfc } from './unicode.js';
+import { CASEFOLD } from './casefold-data.js';
 
-/** The closed list of key normalisation rules of 16.4, in the table's order. */
-export const KEY_NORMALISATIONS = ['none', 'upper_ascii', 'nfc_strict', 'arabic_skeleton', 'hebrew_consonantal', 'greek_unaccented'] as const;
+/**
+ * The closed list of key normalisation rules of 16.4, in the table's order. `label_fold` (since
+ * spec-0.7.0, K8) is the rule of a label: a function's string argument may declare it, a class key
+ * never does (16.1).
+ */
+export const KEY_NORMALISATIONS = ['none', 'upper_ascii', 'nfc_strict', 'arabic_skeleton', 'hebrew_consonantal', 'greek_unaccented', 'label_fold'] as const;
 export type KeyNormalisation = (typeof KEY_NORMALISATIONS)[number];
 
 /** True when `v` is a rule of the list: any rule but `none` unless `withNone`. */
@@ -19,6 +24,39 @@ const CF: readonly number[] = [
   0x200b, 0x200f, 0x202a, 0x202e, 0x2060, 0x2064, 0x2066, 0x206f, 0xfeff, 0xfeff, 0xfff9, 0xfffb, 0x110bd, 0x110bd,
   0x110cd, 0x110cd, 0x13430, 0x1343f, 0x1bca0, 0x1bca3, 0x1d173, 0x1d17a, 0xe0001, 0xe0001, 0xe0020, 0xe007f,
 ];
+
+/** The full case folding of each code point that folds to something else (CASEFOLD), built on first use. */
+let folds: Map<number, number[]> | null = null;
+function foldingOf(cp: number): number[] | undefined {
+  if (folds === null) {
+    folds = new Map();
+    for (const entry of CASEFOLD.split(' ')) {
+      const [from, to] = entry.split(':');
+      folds.set(parseInt(from, 16), to.split(',').map((h) => parseInt(h, 16)));
+    }
+  }
+  return folds.get(cp);
+}
+
+/**
+ * The folding of a label (16.4, K8): Unicode default case folding (full), then NFC, then each run
+ * of White_Space one U+0020, and no leading or trailing U+0020. `text` is a string valid by 3.5.
+ */
+export function foldLabel(text: string): string {
+  const folded: number[] = [];
+  for (const cp of codePoints(text)) folded.push(...(foldingOf(cp) ?? [cp]));
+  const out: number[] = [];
+  for (const cp of nfc(folded)) {
+    if (!inRanges(WHITE_SPACE, cp)) {
+      out.push(cp);
+    } else if (out.length === 0 || out[out.length - 1] !== 0x20) {
+      out.push(0x20); // a run of White_Space is one U+0020
+    }
+  }
+  while (out.length > 0 && out[out.length - 1] === 0x20) out.pop();
+  while (out.length > 0 && out[0] === 0x20) out.shift();
+  return String.fromCodePoint(...out);
+}
 
 /** White_Space (Unicode), inclusive pairs. */
 const WHITE_SPACE: readonly number[] = [
@@ -73,6 +111,10 @@ export function checkKeyNormalisation(rule: string, text: string): void {
   checkString(text, '$');
   if (rule === 'none') return;
   if (text === '') fail('E_KEY_NORMALISATION', 'the empty string is not a key', '$');
+  if (rule === 'label_fold') {
+    if (foldLabel(text) !== text) fail('E_KEY_NORMALISATION', 'label_fold: not its own folding (case, NFC, single spaces, no leading or trailing space)', '$');
+    return;
+  }
   const cps = codePoints(text);
   for (let i = 0; i < cps.length; i++) {
     if (forbidden(rule as KeyNormalisation, cps[i], cps, i)) {

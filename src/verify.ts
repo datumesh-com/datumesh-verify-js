@@ -189,7 +189,7 @@ function recompute(receipt: JsonObject, rc: Recompute, sources: Sources): 'recom
   }
   // 7.4 Return type: `returns`, or its `type` member when it is an object.
   const rt = returnType(sig);
-  if (receipt.type !== rt) stop('E_RETURN_TYPE', `function returns ${rt}`, '$.type');
+  if (!has(receipt, 'withdrawn') && receipt.type !== rt) stop('E_RETURN_TYPE', `function returns ${rt}`, '$.type');
   // 7.5 Inputs: receipt hashes and (since spec-0.4.0) slice entries, in their order.
   const declaredInputs = desc.inputs as string[];
   const supplied = rc.inputs ?? {};
@@ -262,6 +262,8 @@ function recompute(receipt: JsonObject, rc: Recompute, sources: Sources): 'recom
   // With at least one input receipt (members included), tx is the latest of their txs; a receipt
   // whose only inputs are empty slices has no tx constraint (SPEC 8.2).
   if (latestTx !== null && receipt.tx !== latestTx) stop('E_TIME_ORDER', 'tx must be the latest input tx', '$.tx');
+  // A withdrawal states no value to compare (since spec-0.7.0): its inputs were checked above.
+  if (has(receipt, 'withdrawn')) return 'recomputed';
   // 7.6 Value. No value: the function could not be evaluated (E_EVAL_UNAVAILABLE, not a failure).
   const v = rc.value;
   if (v === undefined) return 'unavailable';

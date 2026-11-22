@@ -41,7 +41,17 @@ export interface ScenarioSliceOverride {
   remove: ScenarioCell[];
 }
 
-export type ScenarioOverride = ScenarioValueOverride | ScenarioSliceOverride;
+/**
+ * Since spec-0.7.0 (R3, 5.9): a slice override that replaces the slice's whole member set: its
+ * members, each {cell, value}, sorted by cell id, each cell once (none is empty-only: an empty
+ * array is the empty set and must be present).
+ */
+export interface ScenarioMembersOverride {
+  slice: Record<string, unknown>;
+  members: { cell: ScenarioCell; value: TypedValue }[];
+}
+
+export type ScenarioOverride = ScenarioValueOverride | ScenarioSliceOverride | ScenarioMembersOverride;
 
 /**
  * Since spec-0.6.0 (5.9): a checked scenario, the value a cell would have under the request's
@@ -154,13 +164,24 @@ interface EnvelopeCommon {
 }
 
 /**
+ * Since spec-0.7.0 (5.5, 16.7): the `reason` of a `not_covered` envelope, present on such a result
+ * only (with a withdrawal, the withdrawal's `withdrawn` text; without a receipt, a label's reason).
+ * It is a property of the result but not an enumerable member, so the result's member list is
+ * the same for every outcome.
+ */
+export interface NotCoveredReason {
+  readonly reason?: string;
+}
+
+/**
  * A checked envelope with a receipt (SPEC 5.5, outcomes `ok` and `stale`): the receipt verified
  * through step 6, with its trust, and `kind` `receipt`.
  */
-export interface ReceiptEnvelope extends EnvelopeCommon {
+export interface ReceiptEnvelope extends EnvelopeCommon, NotCoveredReason {
   ok: true;
   kind: 'receipt';
-  outcome: 'ok' | 'stale';
+  /** Since spec-0.7.0: `not_covered` with a withdrawal (its receipt, trust and reason). */
+  outcome: 'ok' | 'stale' | 'not_covered';
   /** The trust label, checked against the receipt (5.5 step 6). */
   trust: Trust;
   /** The embedded receipt's hash (SPEC 8.3), verified through step 6. */
@@ -186,7 +207,7 @@ export interface ScenarioEnvelope extends EnvelopeCommon {
  * rate_limited, error, bad_request, pending), or a failed check (`ok` false), whose `receiptHash`
  * is the hash of an embedded receipt that verified through step 6, else null. `kind` is null.
  */
-export interface OtherEnvelope extends EnvelopeCommon {
+export interface OtherEnvelope extends EnvelopeCommon, NotCoveredReason {
   ok: boolean;
   kind: null;
   /** The envelope's outcome when ok, else null. */
@@ -202,7 +223,7 @@ export type EnvelopeResult = ReceiptEnvelope | ScenarioEnvelope | OtherEnvelope;
 /** Since spec-0.5.0 (5.5): a resolution of a short call (16.7). `lookup` carries its `asof`. */
 export interface Resolution {
   from: string;
-  kind: 'alias' | 'default' | 'method' | 'lookup';
+  kind: 'alias' | 'chain' | 'default' | 'method' | 'lookup';
   to: string;
   asof?: string;
 }
@@ -224,7 +245,7 @@ export interface Shadows {
 const MEMBERS: Record<Outcome, { required: string[]; optional: string[] }> = {
   ok: { required: ['receipt', 'trust'], optional: ['superseded_by', 'reason', 'fn_hash', 'resolved', 'shadows'] },
   stale: { required: ['receipt', 'trust', 'age_seconds'], optional: ['superseded_by', 'reason', 'fn_hash', 'resolved', 'shadows'] },
-  not_covered: { required: [], optional: ['fault', 'error', 'fn_hash', 'resolved', 'shadows'] },
+  not_covered: { required: [], optional: ['fault', 'error', 'fn_hash', 'resolved', 'shadows', 'receipt', 'trust', 'reason'] }, // receipt, trust and reason since spec-0.7.0 (R1, 5.5)
   unlicensed: { required: [], optional: ['fn_hash', 'resolved', 'shadows'] },
   payment_required: { required: ['quote'], optional: ['fn_hash', 'resolved', 'shadows'] },
   rate_limited: { required: ['retry_after_seconds'], optional: ['fn_hash'] },
@@ -255,7 +276,8 @@ const NOT_ERROR_CODES: readonly string[] = ['E_ENVELOPE', 'E_DESCRIBE', 'E_JOB_U
 /** SPEC 5.5 (since spec-0.5.0): the codes a not_covered envelope carries in `error`. */
 const NOT_COVERED_CODES: readonly string[] = ['E_NAME_UNBOUND', 'E_NAMESPACE_SUSPENDED'];
 /** SPEC 5.5 (since spec-0.5.0): the arguments of `resolved` resolutions. */
-const RESOLUTION_KINDS: readonly string[] = ['alias', 'default', 'method', 'lookup'];
+// Since spec-0.7.0 (K10, 16.7): a chain link is a resolution of its own, timed as a lookup is.
+const RESOLUTION_KINDS: readonly string[] = ['alias', 'chain', 'default', 'method', 'lookup'];
 const TRUST: readonly string[] = ['primary', 'computed', 'verified', 'unverified', 'relayed'];
 const HEX64 = /^[0-9a-f]{64}$/;
 const JOB_RE = /^[0-9a-f]{32,64}$/;
@@ -319,7 +341,10 @@ function members(o: JsonValue, numbers: Map<string, string>): Outcome {
   const { required, optional } = MEMBERS[outcome];
   for (const k of required) if (!has(o, k)) bad(`outcome ${outcome} requires ${k}`, '$');
   for (const k of sortedKeys(o)) if (k !== 'outcome' && !required.includes(k) && !optional.includes(k)) bad(`member ${JSON.stringify(k)} is not allowed with outcome ${outcome}`, memberPath('$', k));
-  if (has(o, 'reason') && !has(o, 'superseded_by')) bad('reason is only present with superseded_by', '$.reason');
+  // Since spec-0.7.0 (5.5): reason is with superseded_by, or with not_covered (a withdrawal's, or a label's alone).
+  if (has(o, 'reason') && !has(o, 'superseded_by') && outcome !== 'not_covered') bad('reason is only present with superseded_by, or with not_covered (since spec-0.7.0)', '$.reason');
+  if (outcome === 'not_covered') notCoveredShape(o);
+  else if (isObject(o.receipt) && has(o.receipt, 'withdrawn')) bad('a withdrawal answers not_covered only', '$.receipt');
   if (outcome === 'not_covered' && has(o, 'fault') && has(o, 'error')) bad('not_covered carries fault or error, not both', '$.error');
   // Since spec-0.4.3: detail is present exactly when error is E_FOREIGN_UNAVAILABLE (only an
   // error envelope may carry either: the table above and the code lists below).
@@ -416,6 +441,22 @@ function members(o: JsonValue, numbers: Map<string, string>): Outcome {
   return outcome;
 }
 
+/**
+ * SPEC 5.5 (since spec-0.7.0): a not_covered envelope has a withdrawal (`receipt`, with `trust` and
+ * `reason`, and neither fault nor error), or no receipt, and then no trust; its `reason` alone (a
+ * label's answer, 16.7) carries no fault or error. A receipt that is not a withdrawal is E_ENVELOPE.
+ */
+function notCoveredShape(o: JsonObject): void {
+  if (has(o, 'receipt')) {
+    if (!isObject(o.receipt) || !has(o.receipt, 'withdrawn')) bad('not_covered carries a withdrawal receipt, or none', '$.receipt');
+    if (!has(o, 'trust') || !has(o, 'reason')) bad('a withdrawal in not_covered carries reason and trust', '$.receipt');
+    if (has(o, 'fault') || has(o, 'error')) bad('a withdrawal in not_covered carries neither fault nor error', '$.receipt');
+    return;
+  }
+  if (has(o, 'trust')) bad('trust is given with a receipt only', '$.trust');
+  if (has(o, 'reason') && (has(o, 'fault') || has(o, 'error'))) bad('a not_covered with reason and no receipt (a label) carries neither fault nor error', '$.reason');
+}
+
 /** SPEC 15.12 (since spec-0.6.0): `cycle`, exactly path and fixes, with the rules of 5.5. */
 function cycleMember(v: JsonValue, path: string): void {
   if (!isObject(v)) bad('cycle is an object {path, fixes}', path);
@@ -468,6 +509,7 @@ function scenarioMember(v: JsonValue, path: string): void {
 function overrideProblem(v: JsonValue): string | null {
   if (!Array.isArray(v)) return 'overrides is an array of overrides';
   if (v.length > 64) return 'overrides holds at most 64 overrides';
+  // Since spec-0.7.0 (R3): a slice's members replace its whole set (no add or remove with them).
   for (let i = 0; i < v.length; i++) {
     const o = v[i];
     const p = `$.overrides[${i}]`;
@@ -477,6 +519,17 @@ function overrideProblem(v: JsonValue): string | null {
       if (names === 'cell,value') {
         validate(o.cell as JsonValue, 'cell', `${p}.cell`);
         validate(o.value as JsonValue, 'scalar', `${p}.value`);
+      } else if (names === 'members,slice') {
+        validate(o.slice as JsonValue, 'slice', `${p}.slice`);
+        if (!Array.isArray(o.members)) return `${p}.members is an array`;
+        const ids: string[] = [];
+        for (const m of o.members as JsonValue[]) {
+          if (!isObject(m) || sortedKeys(m).join() !== 'cell,value') return `${p}.members holds {cell, value} members`;
+          validate(m.cell as JsonValue, 'cell', `${p}.members.cell`);
+          validate(m.value as JsonValue, 'scalar', `${p}.members.value`);
+          ids.push(sha256Hex(jcsBytes(m.cell as JsonValue)));
+        }
+        for (let i = 1; i < ids.length; i++) if (!(ids[i - 1] < ids[i])) return `${p}.members is sorted by cell id, each cell once`;
       } else if (names === 'add,remove,slice') {
         validate(o.slice as JsonValue, 'slice', `${p}.slice`);
         if (!Array.isArray(o.add)) return `${p}.add is an array`;
@@ -518,13 +571,13 @@ function resolvedMember(v: JsonValue, path: string): void {
   (v.resolutions as JsonValue[]).forEach((r, i) => {
     const rp = memberPath(memberPath(path, 'resolutions'), `[${i}]`);
     if (!isObject(r)) bad('a resolution is an object', rp);
-    const lookup = (r as JsonObject).kind === 'lookup';
-    const want = lookup ? ['asof', 'from', 'kind', 'to'] : ['from', 'kind', 'to'];
-    if (sortedKeys(r as JsonObject).join() !== want.join()) bad(lookup ? 'a lookup resolution is {from, kind, to, asof}' : 'a resolution is {from, kind, to}', rp);
+    const timed = (r as JsonObject).kind === 'lookup' || (r as JsonObject).kind === 'chain';
+    const want = timed ? ['asof', 'from', 'kind', 'to'] : ['from', 'kind', 'to'];
+    if (sortedKeys(r as JsonObject).join() !== want.join()) bad(timed ? 'a lookup or chain resolution is {from, kind, to, asof}' : 'a resolution is {from, kind, to}', rp);
     const ro = r as JsonObject;
     if (typeof ro.from !== 'string' || typeof ro.to !== 'string') bad('a resolution has string from and to', rp);
     if (typeof ro.kind !== 'string' || !RESOLUTION_KINDS.includes(ro.kind)) bad(`a resolution kind is one of ${RESOLUTION_KINDS.join(', ')}`, memberPath(rp, 'kind'));
-    if (lookup && (typeof ro.asof !== 'string' || !isInstant(ro.asof))) bad('a lookup resolution has its asof, an instant', memberPath(rp, 'asof'));
+    if (timed && (typeof ro.asof !== 'string' || !isInstant(ro.asof))) bad('a lookup or chain resolution has its asof, an instant', memberPath(rp, 'asof'));
   });
   if (has(v, 'aliases_tx') && (typeof v.aliases_tx !== 'string' || !isInstant(v.aliases_tx))) bad('aliases_tx is an instant', memberPath(path, 'aliases_tx'));
 }
@@ -742,7 +795,7 @@ function checkParsed(status: number, o: JsonValue, numbers: Map<string, string>,
   if (outcome === 'scenario' && !whatif) return failed('E_ENVELOPE', 'a scenario answers a whatif request (with overrides), and this request had none', '$.outcome');
   // Coordinator decision (round 2): E_WHATIF_UNSUPPORTED only with solve; E_SLICE_MEMBER only with overrides.
   if (outcome === 'bad_request' && env.error === 'E_WHATIF_UNSUPPORTED' && request?.solve === undefined) return failed('E_ENVELOPE', 'E_WHATIF_UNSUPPORTED is the code of a whatif request with solve only', '$.error');
-  if (outcome === 'bad_request' && env.error === 'E_SLICE_MEMBER' && !whatif) return failed('E_ENVELOPE', 'E_SLICE_MEMBER is a code of a whatif request (with overrides) only', '$.error');
+  // Since spec-0.7.0 (R3, 5.9) E_SLICE_MEMBER also answers a request whose description could not hold the override (members with add or remove): no overrides needed.
   if (env.fault === 'E_WHATIF_NO_SOLUTION' && request?.solve === undefined) return failed('E_ENVELOPE', 'E_WHATIF_NO_SOLUTION is the fault of a whatif request with solve', '$.fault');
   const pin = request?.fn_hash;
   if (pin !== undefined && outcome !== 'pending') {
@@ -773,7 +826,7 @@ function checkParsed(status: number, o: JsonValue, numbers: Map<string, string>,
     const fault = has(env, 'fault') ? (env.fault as Fault) : null;
     const detail = fault ? `outcome ${outcome}, fault ${fault}` : pending ? `outcome pending, job ${pending.job}, estimate ${pending.estimateSeconds} s` : has(env, 'error') ? `outcome ${outcome}, ${String(env.error)}` : `outcome ${outcome}`;
     const foreignDetail = has(env, 'detail') ? (env.detail as ForeignDetail) : null;
-    return { ok: true, kind: null, code: 'OK', outcome, trust: null, receiptHash: null, scenario: null, detail: foreignDetail ? `${detail} (${foreignDetail})` : detail, path: null, fault, pending, fnHash: echo, foreignDetail, ...exposed(env, outcome) };
+    return withReason({ ok: true, kind: null, code: 'OK', outcome, trust: null, receiptHash: null, scenario: null, detail: foreignDetail ? `${detail} (${foreignDetail})` : detail, path: null, fault, pending, fnHash: echo, foreignDetail, ...exposed(env, outcome) }, env);
   }
   // Step 4.
   let r: { receipt: JsonObject; hash: string };
@@ -789,6 +842,8 @@ function checkParsed(status: number, o: JsonValue, numbers: Map<string, string>,
     const cellId = sha256Hex(jcsBytes(cell));
     if (cellId !== request.cell_id) return failed('E_ENVELOPE', `the receipt is for cell ${cellId}, not the requested ${request.cell_id}`, '$.receipt.cell', r.hash);
   }
+  // Since spec-0.7.0 (5.5): a withdrawal's reason is its withdrawn text.
+  if (outcome === 'not_covered' && env.reason !== r.receipt.withdrawn) return failed('E_ENVELOPE', "reason is the withdrawal's reason", '$.reason', r.hash);
   // With a requested asof: at or before it, for ok and stale alike (D31, revised in spec-0.3.0).
   // Instants are fixed width, so string order is time order (SPEC 3.3).
   const asof = r.receipt.asof as string;
@@ -801,7 +856,16 @@ function checkParsed(status: number, o: JsonValue, numbers: Map<string, string>,
   if (problem !== null) return failed('E_ENVELOPE', problem, '$.trust', r.hash);
   if (echo !== null && echo !== cell.fn_hash) return failed('E_ENVELOPE', "fn_hash echoes another function than the receipt's", '$.fn_hash', r.hash);
   if (env.superseded_by === r.hash) return failed('E_ENVELOPE', 'superseded_by is the receipt itself', '$.superseded_by', r.hash);
-  return { ok: true, kind: 'receipt', code: 'OK', outcome: outcome as 'ok' | 'stale', trust, receiptHash: r.hash, scenario: null, detail: `outcome ${outcome}, trust ${trust}, receipt signed by ${r.receipt.computed_by as string}`, path: null, fault: null, pending: null, fnHash: echo, foreignDetail: null, ...exposed(env, outcome) };
+  return withReason({ ok: true, kind: 'receipt', code: 'OK', outcome: outcome as 'ok' | 'stale' | 'not_covered', trust, receiptHash: r.hash, scenario: null, detail: `outcome ${outcome}, trust ${trust}, receipt signed by ${r.receipt.computed_by as string}`, path: null, fault: null, pending: null, fnHash: echo, foreignDetail: null, ...exposed(env, outcome) }, env);
+}
+
+/**
+ * Since spec-0.7.0: a not_covered result carries its `reason` as a property that is not an
+ * enumerable member (the result's member list does not change with the outcome).
+ */
+function withReason<T extends object>(result: T, env: JsonObject): T {
+  if (env.outcome === 'not_covered' && has(env, 'reason')) Object.defineProperty(result, 'reason', { value: env.reason, enumerable: false, configurable: true, writable: false });
+  return result;
 }
 
 function checkStatus(status: unknown): asserts status is number {

@@ -74,7 +74,147 @@ export interface DescribeSource {
 export type DescribeResult =
   | { kind: 'class'; publisher: string | null }
   | { kind: 'object' }
-  | { kind: 'function'; fn: string; fnHash: string; publisher: string | null; tests: DescribeTests | null; source: DescribeSource | null };
+  | { kind: 'function'; fn: string; fnHash: string; publisher: string | null; tests: DescribeTests | null; source: DescribeSource | null }
+  | { kind: 'catalog'; host: string };
+
+/** Since the classes round (16.8, C2, D121): a facet of a catalogue entry, the facets it holds: each key a list of names. */
+const FACETS: readonly string[] = ['domain', 'frequency', 'measure', 'region', 'thing'];
+
+/** The describe check's integer rule (5.5): a JSON number written 0 or [1-9][0-9]* (the text decides when there is one). */
+function integerMember(o: JsonObject, k: string, numbers: Map<string, string>, path: string): number {
+  const v = o[k];
+  const text = numbers.get(memberPath(path, k));
+  const ok = typeof v === 'number' && (text !== undefined ? /^(0|[1-9][0-9]*)$/.test(text) : Number.isSafeInteger(v) && !Object.is(v, -0)) && v >= 0 && v <= Number.MAX_SAFE_INTEGER;
+  if (!ok) fail('E_DESCRIBE', `${k} is a non-negative integer (5.5)`, memberPath(path, k));
+  return v as number;
+}
+
+/** Since the classes round (16.8, C2): `facets`, an object of at most the five facet keys, each 1 to 8 names of at most 32 bytes, ascending and unique; not empty. */
+function checkFacets(f: JsonValue, path: string): void {
+  if (!isObject(f) || sortedKeys(f).length === 0) fail('E_DESCRIBE', 'facets is a non-empty object', path);
+  for (const key of sortedKeys(f)) {
+    const p = memberPath(path, key);
+    if (!FACETS.includes(key)) fail('E_DESCRIBE', `facet ${JSON.stringify(key)} is not one of ${FACETS.join(', ')}`, p);
+    const values = f[key];
+    if (!Array.isArray(values) || values.length < 1 || values.length > 8) fail('E_DESCRIBE', 'a facet is a list of 1 to 8 names', p);
+    for (const v of values) {
+      if (typeof v !== 'string') fail('E_DESCRIBE', 'a facet value is a string', p);
+      try {
+        checkName(v, p);
+      } catch (e) {
+        if (e instanceof DatumeshError) fail('E_DESCRIBE', e.detail, p);
+        throw e;
+      }
+      if (new TextEncoder().encode(v).length > 32) fail('E_DESCRIBE', 'a facet value is at most 32 bytes', p);
+    }
+    const vs = values as string[];
+    if (!vs.every((x, i) => i === 0 || vs[i - 1] < x)) fail('E_DESCRIBE', "a facet's values are ascending and unique", p);
+  }
+}
+
+/** Since the classes round (K9, 16.8): `extensions`, the functions that extend the object's class: ascending by fn and unique, each {fn, fn_hash, publisher}; at least one. */
+function checkExtensions(ext: JsonValue, path: string): void {
+  if (!Array.isArray(ext) || ext.length === 0) fail('E_DESCRIBE', 'extensions is a non-empty array of extensions', path);
+  const names: string[] = [];
+  ext.forEach((e, i) => {
+    const p = `${path}[${i}]`;
+    if (!isObject(e)) fail('E_DESCRIBE', 'an extension is an object', p);
+    hasExactly(e, ['fn', 'fn_hash', 'publisher'], [], 'an extension');
+    if (typeof e.fn !== 'string') fail('E_DESCRIBE', 'fn is a function name', memberPath(p, 'fn'));
+    checkFunctionName(e.fn, memberPath(p, 'fn'));
+    if (!isLowerHex64(e.fn_hash)) fail('E_DESCRIBE', 'fn_hash is 64 lowercase hex digits', memberPath(p, 'fn_hash'));
+    checkPublisher(e, e.fn, p);
+    names.push(e.fn);
+  });
+  if (!names.every((x, i) => i === 0 || names[i - 1] < x)) fail('E_DESCRIBE', 'extensions is ascending by fn, and unique', path);
+}
+
+/** Since the classes round (K8, 16.8): `resolved` of an object answer, the call of the object and its one lookup resolution, whose `to` is the object's key encoding. */
+function checkResolvedAnswer(r: JsonValue, a: JsonObject, obj: JsonObject): void {
+  if (!isObject(r)) fail('E_DESCRIBE', 'resolved is an object', '$.resolved');
+  hasExactly(r, ['call', 'resolutions'], [], 'resolved');
+  if (typeof r.call !== 'string') fail('E_DESCRIBE', 'resolved.call is a string', '$.resolved.call');
+  if (r.call !== a.call) fail('E_DESCRIBE', "resolved.call is the object's call", '$.resolved.call');
+  const res = r.resolutions;
+  if (!Array.isArray(res) || res.length !== 1) fail('E_DESCRIBE', 'resolutions holds the lookup resolution only', '$.resolved.resolutions');
+  const x = res[0];
+  const p = '$.resolved.resolutions[0]';
+  if (!isObject(x)) fail('E_DESCRIBE', 'a resolution is an object', p);
+  hasExactly(x, ['asof', 'from', 'kind', 'to'], [], 'a resolution');
+  for (const k of ['from', 'kind', 'to']) if (typeof x[k] !== 'string') fail('E_DESCRIBE', `${k} is a string`, memberPath(p, k));
+  if (x.kind !== 'lookup') fail('E_DESCRIBE', 'the resolution is a lookup', memberPath(p, 'kind'));
+  if (typeof x.asof !== 'string' || !isInstant(x.asof)) fail('E_DESCRIBE', 'asof is an instant', memberPath(p, 'asof'));
+  const d = parseObjectKey(x.to as string);
+  const dk = d.keys as unknown as JsonObject;
+  const ok = obj.keys as JsonObject;
+  const same =
+    d.class === obj.class &&
+    sortedKeys(dk).join() === sortedKeys(ok).join() &&
+    sortedKeys(dk).every((k) => {
+      const sc = ok[k] as JsonObject;
+      const dv = dk[k] as unknown as DecodedObject | TypedScalar;
+      if ('class' in dv) return formatObjectKey(dv) === sc.value;
+      return dv.type === sc.type && dv.value === sc.value;
+    });
+  if (!same) fail('E_DESCRIBE', "the lookup's to is the key encoding of the object", memberPath(p, 'to'));
+}
+
+/** Since the classes round (C7, D122): the catalogue root: its host, its rule's URL, and the domains by subjects (descending), then by name. */
+function checkCatalogAnswer(a: JsonObject, numbers: Map<string, string>): DescribeResult {
+  hasExactly(a, ['kind', 'domains', 'host', 'rule'], [], 'a catalog answer');
+  if (typeof a.host !== 'string') fail('E_DESCRIBE', 'host is a DNS name', '$.host');
+  checkDnsName(a.host, '$.host');
+  if (typeof a.rule !== 'string' || a.rule !== `https://${a.host}/catalog/rule`) fail('E_DESCRIBE', 'rule is the https url of /catalog/rule on this host', '$.rule');
+  if (!Array.isArray(a.domains)) fail('E_DESCRIBE', 'domains is an array', '$.domains');
+  let last: [number, string] | null = null;
+  (a.domains as JsonValue[]).forEach((dv, i) => {
+    const p = `$.domains[${i}]`;
+    if (!isObject(dv)) fail('E_DESCRIBE', 'a domain is an object', p);
+    hasExactly(dv, ['domain', 'label', 'names', 'subjects', 'top'], [], 'a domain');
+    if (typeof dv.domain !== 'string') fail('E_DESCRIBE', 'domain is a name', memberPath(p, 'domain'));
+    checkName(dv.domain, memberPath(p, 'domain'));
+    if (typeof dv.label !== 'string') fail('E_DESCRIBE', 'label is a string', memberPath(p, 'label'));
+    integerMember(dv, 'names', numbers, p);
+    const subjects = integerMember(dv, 'subjects', numbers, p);
+    if (!Array.isArray(dv.top) || dv.top.length < 1 || dv.top.length > 5) fail('E_DESCRIBE', 'top is a list of 1 to 5 subjects', memberPath(p, 'top'));
+    (dv.top as JsonValue[]).forEach((t, j) => {
+      const tp = `${memberPath(p, 'top')}[${j}]`;
+      if (!isObject(t)) fail('E_DESCRIBE', 'a top subject is an object', tp);
+      hasExactly(t, ['label', 'source', 'subject'], [], 'a top subject');
+      if (typeof t.label !== 'string') fail('E_DESCRIBE', 'label is a string', memberPath(tp, 'label'));
+      if (typeof t.subject !== 'string') fail('E_DESCRIBE', 'subject is a key encoding', memberPath(tp, 'subject'));
+      parseObjectKey(t.subject);
+      if (typeof t.source !== 'string') fail('E_DESCRIBE', 'source is a full name', memberPath(tp, 'source'));
+      checkFunctionName(t.source, memberPath(tp, 'source'));
+    });
+    const key: [number, string] = [-subjects, dv.domain];
+    if (last !== null && !(last[0] < key[0] || (last[0] === key[0] && last[1] < key[1]))) fail('E_DESCRIBE', 'domains by subjects, descending, then by name', p);
+    last = key;
+  });
+  return { kind: 'catalog', host: a.host };
+}
+
+/**
+ * Since the classes round (C2, 9.6): a find result. Its facets, publisher and source are checked as
+ * a describe answer's are (E_DESCRIBE); its other members are the mesh's. Throws DatumeshError:
+ * the parse codes for text that is not strict JSON, E_DESCRIBE otherwise.
+ */
+export function checkFindResult(result: unknown): void {
+  const numbers = new Map<string, string>();
+  const a = toJson(result as JsonValue, numbers);
+  try {
+    if (!isObject(a)) fail('E_DESCRIBE', 'a find result is an object', '$');
+    if (has(a, 'facets')) checkFacets(a.facets as JsonValue, '$.facets');
+    if (has(a, 'publisher')) {
+      if (typeof a.fn !== 'string') fail('E_DESCRIBE', 'a publisher needs its fn', '$.publisher');
+      checkPublisher(a, a.fn, '$');
+    }
+    if (has(a, 'source')) checkSource(a.source as JsonValue, '$.source');
+  } catch (e) {
+    if (e instanceof DatumeshError && e.code !== 'E_DESCRIBE') fail('E_DESCRIBE', e.detail, e.path);
+    throw e;
+  }
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -201,7 +341,8 @@ function checkKeyDecl(decl: JsonObject, path: string): void {
     fail('E_CANON_UNIT', 'only a number key has a unit', memberPath(path, 'unit'));
   }
   if (t === 'string') {
-    if (!has(decl, 'key_normalisation') || !isKeyRule(decl.key_normalisation, true)) {
+    // label_fold is a label's rule (K8, 16.4): a class key is never folded, so it is no key's rule (E_CLASS_MEMBER).
+    if (!has(decl, 'key_normalisation') || !isKeyRule(decl.key_normalisation, true) || decl.key_normalisation === 'label_fold') {
       fail('E_CLASS_MEMBER', 'a string key declares one of the rules of 16.4 as key_normalisation', path);
     }
   } else if (has(decl, 'key_normalisation')) {
@@ -739,23 +880,28 @@ function heldByHash(classes: { [name: string]: unknown }, hash: string): JsonObj
  * (step 6). Throws DatumeshError: the parse codes for text that is not strict JSON (step 1), E_DESCRIBE
  * for every other failure.
  */
-export function checkDescribe(answer: unknown, classes: { [name: string]: unknown }, functions?: unknown[]): DescribeResult {
-  if (!classes || typeof classes !== 'object') throw new TypeError('checkDescribe(answer, classes, functions): classes is an object');
+export function checkDescribe(answer: unknown, classes?: { [name: string]: unknown }, functions?: unknown[]): DescribeResult {
+  if (classes !== undefined && (classes === null || typeof classes !== 'object')) throw new TypeError('checkDescribe(answer, classes, functions): classes is an object of held class descriptors, or absent');
   if (functions !== undefined && !Array.isArray(functions)) throw new TypeError('checkDescribe(answer, classes, functions): functions is an array');
   const numbers = new Map<string, string>();
   const a = toJson(answer as JsonValue, numbers); // step 1: parse (6.1)
   try {
     if (!isObject(a)) fail('E_DESCRIBE', 'a describe answer is a JSON object', '$');
+    // A class or object answer is checked against what the caller holds (16.8 step 4), so `classes`
+    // is required for it (an empty object when it holds none); a function or catalog answer needs none.
     if (a.kind === 'class') {
+      if (classes === undefined) throw new TypeError('checkDescribe(answer, classes): a class answer is checked against the classes held (an object, empty when none)');
       const publisher = checkClassAnswer(a, functions ?? [], numbers);
       return { kind: 'class', publisher };
     }
     if (a.kind === 'object') {
+      if (classes === undefined) throw new TypeError('checkDescribe(answer, classes): an object answer is checked against the classes held (an object, empty when none)');
       checkObjectAnswer(a, classes);
       return { kind: 'object' };
     }
     if (a.kind === 'function') return checkFunctionAnswer(a, functions ?? [], numbers);
-    fail('E_DESCRIBE', 'kind is class, object or function', '$.kind');
+    if (a.kind === 'catalog') return checkCatalogAnswer(a, numbers);
+    fail('E_DESCRIBE', 'kind is class, object, function or catalog', '$.kind');
   } catch (e) {
     if (e instanceof DatumeshError && e.code !== 'E_DESCRIBE') fail('E_DESCRIBE', e.detail, e.path);
     throw e;
@@ -830,10 +976,11 @@ function checkMethodSignature(fn: JsonObject, desc: JsonObject, e: JsonObject, p
 
 /** Since spec-0.6.0 (16.8): a function answer, checked against the held descriptor of its fn_hash, when held. */
 function checkFunctionAnswer(a: JsonObject, functions: unknown[], numbers: Map<string, string>): DescribeResult {
-  hasExactly(a, ['kind', 'fn', 'fn_hash', 'args', 'returns'], ['description', 'tests', 'source', 'publisher'], 'a function answer');
+  hasExactly(a, ['kind', 'fn', 'fn_hash', 'args', 'returns'], ['description', 'facets', 'publisher', 'source', 'tests'], 'a function answer');
   if (typeof a.fn !== 'string') fail('E_DESCRIBE', 'fn is a function name', '$.fn');
   checkFunctionName(a.fn, '$.fn');
   const publisher = checkPublisher(a, a.fn, '$');
+  if (has(a, 'facets')) checkFacets(a.facets as JsonValue, '$.facets');
   if (!isLowerHex64(a.fn_hash)) fail('E_DESCRIBE', 'fn_hash is 64 lowercase hex digits', '$.fn_hash');
   if (!isObject(a.args)) fail('E_DESCRIBE', 'args is an object', '$.args');
   if (has(a, 'description')) checkDescription(a.description, '$.description');
@@ -850,10 +997,11 @@ function checkFunctionAnswer(a: JsonObject, functions: unknown[], numbers: Map<s
 }
 
 function checkClassAnswer(a: JsonObject, functions: unknown[], numbers: Map<string, string>): string | null {
-  hasExactly(a, ['kind', 'class', 'class_hash', 'descriptor', 'methods'], ['publisher'], 'a class answer');
+  hasExactly(a, ['kind', 'class', 'class_hash', 'descriptor', 'methods'], ['facets', 'publisher'], 'a class answer');
   if (typeof a.class !== 'string') fail('E_DESCRIBE', 'class is a name', '$.class');
   checkFunctionName(a.class, '$.class');
   const publisher = checkPublisher(a, a.class, '$');
+  if (has(a, 'facets')) checkFacets(a.facets as JsonValue, '$.facets');
   if (!isLowerHex64(a.class_hash)) fail('E_DESCRIBE', 'class_hash is 64 lowercase hex digits', '$.class_hash');
   if (!isObject(a.descriptor)) fail('E_DESCRIBE', 'descriptor is an object', '$.descriptor');
   const desc = checkClassDescriptor(a.descriptor); // step 2: the structure of a class descriptor
@@ -869,7 +1017,9 @@ function checkClassAnswer(a: JsonObject, functions: unknown[], numbers: Map<stri
     const path = `$.methods.${m}`;
     if (!isObject(e)) fail('E_DESCRIBE', 'a method entry is an object', path);
     hasExactly(e, ['fn', 'fn_hash', 'args', 'returns'], ['description', 'tests', 'source'], `method ${m}`);
-    if (e.fn !== `${a.class as string}/${m}`) fail('E_DESCRIBE', 'fn is the class name and the method name', `${path}.fn`);
+    // 16.3 (K5, since the classes round): an inherited method's function is its defining class's, D/<method>.
+    const named = e.fn === `${a.class as string}/${m}` || (typeof e.fn === 'string' && e.fn.endsWith(`/${m}`) && e.fn.includes('/'));
+    if (!named) fail('E_DESCRIBE', 'fn is the class name and the method name, or the defining class of an inherited method', `${path}.fn`);
     if (e.fn_hash !== dm[m]) fail('E_DESCRIBE', "fn_hash is the descriptor's hash for the method", `${path}.fn_hash`);
     if (!isObject(e.args)) fail('E_DESCRIBE', 'args is an object', `${path}.args`);
     if (has(e, 'description')) checkDescription(e.description, `${path}.description`);
@@ -882,7 +1032,7 @@ function checkClassAnswer(a: JsonObject, functions: unknown[], numbers: Map<stri
 }
 
 function checkObjectAnswer(a: JsonObject, classes: { [name: string]: unknown }): void {
-  hasExactly(a, ['kind', 'object', 'object_id', 'short_id', 'call', 'methods'], ['same_as'], 'an object answer');
+  hasExactly(a, ['kind', 'object', 'object_id', 'short_id', 'call', 'methods'], ['extensions', 'resolved', 'same_as'], 'an object answer');
   const obj = objectValue(a.object); // step 2: the object's typed scalars
   if (!isLowerHex64(a.object_id)) fail('E_DESCRIBE', 'object_id is 64 lowercase hex digits', '$.object_id');
   if (typeof a.short_id !== 'string' || !isHex(a.short_id, 12)) fail('E_DESCRIBE', 'short_id is 12 lowercase hex digits', '$.short_id');
@@ -905,6 +1055,8 @@ function checkObjectAnswer(a: JsonObject, classes: { [name: string]: unknown }):
   if (a.object_id !== id) fail('E_DESCRIBE', "object_id is the object's id", '$.object_id');
   if (a.short_id !== id.slice(0, 12)) fail('E_DESCRIBE', 'short_id is the first 12 hex digits of object_id', '$.short_id');
   if (a.call !== callForm(obj)) fail('E_DESCRIBE', "call is the object's call form", '$.call');
+  if (has(a, 'extensions')) checkExtensions(a.extensions as JsonValue, '$.extensions');
+  if (has(a, 'resolved')) checkResolvedAnswer(a.resolved as JsonValue, a, obj);
   // step 4: the held class, by class hash; a client holding none stops here
   const held = heldByHash(classes, obj.class_hash as string);
   if (!held) return;
