@@ -81,7 +81,7 @@ test('versions: both builds and package.json agree (spec-0.5.0 and 0.5.1 until b
 // build2-part1: the submodule is at 640898c (spec-0.6.0, vectors only); the spec-0.5.0 set of 1474 vectors is the ones whose description
 // does not start with "spec-0.6.0" (the set of 0.6.0's own is counted in test/spec-0.6.0.test.mjs).
 test('the spec-0.5.0 set (c8896ad) is still all there: 1474 vectors, none of them changed', () => {
-  assert.equal(all.filter((v) => !isNew060(v)).length, 1472); // 1474 until the classes round (datumesh-spec-cr 8ca67ea) rewrote two of them (the K5 formula vectors: their description now says classes-round)
+  assert.equal(all.filter((v) => !isNew060(v)).length, 1471); // 1474 until the classes round (datumesh-spec-cr 8ca67ea) rewrote two of them (the K5 formula vectors: their description now says classes-round); 6d0a5c5 rewrote a third (invalid/receipt-computed-tx, step 7.5 as a lower bound)
 });
 
 test('both builds export the new functions', () => {
