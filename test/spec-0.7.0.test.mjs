@@ -190,8 +190,9 @@ test('step 5: the cell, the asof (the withdrawal stands from its asof on) and th
   assert.equal(nc(NCBODY, { ...NCREQ, asof: '2024-03-16T08:59:59.999999Z' }).code, 'E_ENVELOPE');
   assert.equal(nc(NCBODY, { cell_id: NCREQ.cell_id }).code, 'OK');
   const fnHash = NCBODY.receipt.cell.fn_hash;
-  assert.equal(nc(NCBODY, { ...NCREQ, fn_hash: fnHash }).code, 'OK');
-  assert.equal(nc(NCBODY, { ...NCREQ, fn_hash: '1'.repeat(64) }).code, 'E_ENVELOPE');
+  const pinned = { ...NCBODY, fn_hash: fnHash }; // a pinned answer echoes fn_hash (5.5 step 3a)
+  assert.equal(nc(pinned, { ...NCREQ, fn_hash: fnHash }).code, 'OK');
+  assert.equal(nc(pinned, { ...NCREQ, fn_hash: '1'.repeat(64) }).code, 'E_ENVELOPE');
   assert.equal(nc({ ...NCBODY, fn_hash: '1'.repeat(64) }).code, 'E_ENVELOPE'); // step 6: fn_hash equals the receipt's
   assert.equal(nc({ ...NCBODY, fn_hash: fnHash }).code, 'OK');
 });

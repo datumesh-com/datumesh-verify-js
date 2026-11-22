@@ -49,6 +49,8 @@ const isNew060 = (v) => /^(spec-0\.6\.[012]|spec-0\.7\.0|classes-round)/.test(v.
 
 /** Probes: the reference tool's verdict for each (item, vector); `success` means accepted. */
 const probes = gunzipSync(readFileSync(join(root, 'test', 'fixtures', 'oracle-probes-0.5.0.jsonl.gz'))).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
+// Probes whose 0.5.0 reference verdict a later spec changed: K5 (the classes round) names an inherited method by its defining class.
+const SUPERSEDED = { 'invalid/c624': 'success' };
 async function agreesOnProbes(item) {
   const mine = probes.filter((p) => p.vector.item === item);
   assert.ok(mine.length > 0);
@@ -56,7 +58,7 @@ async function agreesOnProbes(item) {
   for (const { vector: v, oracle } of mine) {
     const got = await run(v);
     const code = got.error ?? 'success';
-    if (code !== oracle) diffs.push(`${v.id} [${v.kind}]: reference ${oracle}, library ${code}`);
+    if (code !== (SUPERSEDED[v.id] ?? oracle)) diffs.push(`${v.id} [${v.kind}]: reference ${oracle}, library ${code}`);
   }
   assert.deepEqual(diffs.slice(0, 12), [], `${diffs.length} of ${mine.length} probes differ`);
   return mine.length;
@@ -85,7 +87,7 @@ test('the spec-0.5.0 set (c8896ad) is still all there: 1474 vectors, none of the
 test('both builds export the new functions', () => {
   for (const m of [lib, cjs]) {
     for (const f of ['defineClass', 'classHash', 'checkKeyNormalisation', 'parseObjectKey', 'formatObjectKey', 'objectJson', 'objectId', 'shortId', 'checkDescribe', 'checkDefine']) assert.equal(typeof m[f], 'function', f);
-    assert.deepEqual([...m.KEY_NORMALISATIONS], ['none', 'upper_ascii', 'nfc_strict', 'arabic_skeleton', 'hebrew_consonantal', 'greek_unaccented']);
+    assert.deepEqual([...m.KEY_NORMALISATIONS], ['none', 'upper_ascii', 'nfc_strict', 'arabic_skeleton', 'hebrew_consonantal', 'greek_unaccented', 'label_fold']); // label_fold: spec-0.7.0 (K8)
   }
 });
 
@@ -398,7 +400,7 @@ test('item 3: the define and write codes appear in no read envelope; an error en
   for (const outcome of ['error', 'bad_request', 'unlicensed', 'payment_required']) for (const c of ['E_UNROOTED_INPUT']) assert.notEqual(check(v, { outcome, error: c }, { error: 500, bad_request: 400, unlicensed: 403, payment_required: 402 }[outcome]).code, 'OK', `${outcome} ${c}`);
   // bad_request carries the parse codes, E_CANON_HEX, E_SLICE_AT_CELL and (since spec-0.5.0) the key codes and E_SHORT_ID_AMBIGUOUS (c8896ad: RS-b, PY-1).
   const ok400 = ERROR_CODES.filter((c) => check(v, { outcome: 'bad_request', error: c }, 400).code === 'OK');
-  assert.deepEqual(ok400, ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_HEX', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING', 'E_SLICE_AT_CELL', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS']);
+  assert.deepEqual(ok400, ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_HEX', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING', 'E_SLICE_MEMBER', 'E_SLICE_AT_CELL', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS']); // E_SLICE_MEMBER: spec-0.7.0 (a members override with add or remove, 5.9)
 });
 
 test('item 3: the lookup resolution kind (16.7, D93) and its asof', () => {
@@ -767,7 +769,7 @@ test('item 6: the check is pure: it returns nothing, repairs nothing, and misuse
   assert.throws(() => lib.checkKeyNormalisation('upper_ascii', 5), TypeError);
   assert.throws(() => lib.checkKeyNormalisation(5, 'x'), TypeError);
   assert.throws(() => lib.checkKeyNormalisation('bogus', 'x')); // not a rule of the list: an error (the reference tool says E_CLASS_MEMBER; SPEC 16.4 does not say)
-  assert.equal(lib.KEY_NORMALISATIONS.length, 6);
+  assert.equal(lib.KEY_NORMALISATIONS.length, 7); // label_fold: spec-0.7.0 (K8)
 });
 
 test('item 6: probes agree with the reference tool', async () => {
@@ -1098,7 +1100,7 @@ test('re-pin 1: the key codes are bad_request codes at 400, and in no other outc
 test('re-pin 1: bad_request carries exactly the parse codes, E_CANON_HEX, E_SLICE_AT_CELL, E_SHORT_ID_AMBIGUOUS and the two key codes (5.5)', () => {
   const v = byId['envelope/bad-request-key-encoding'];
   const ok400 = ERROR_CODES.filter((c) => check(v, { outcome: 'bad_request', error: c }, 400).code === 'OK');
-  assert.deepEqual(ok400, ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_HEX', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING', 'E_SLICE_AT_CELL', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS']);
+  assert.deepEqual(ok400, ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_HEX', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING', 'E_SLICE_MEMBER', 'E_SLICE_AT_CELL', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS']); // E_SLICE_MEMBER: spec-0.7.0 (a members override with add or remove, 5.9)
 });
 
 // ------------------------------------------------------------------------------------------

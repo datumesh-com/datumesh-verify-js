@@ -82,6 +82,7 @@ test('the receipt hash is that of the embedded receipt', () => {
 test('members per outcome (step 2)', () => {
   const ok = { outcome: 'ok', trust: 'primary', receipt: R };
   assert.equal(codeOf(200, ok), 'OK');
+  assert.equal(codeOf(404, { outcome: 'not_covered', reason: 'x' }), 'OK'); // spec-0.7.0 (16.7): a label's answer
   assert.equal(codeOf(200, { ...ok, superseded_by: 'f'.repeat(64) }), 'OK');
   assert.equal(codeOf(200, { ...ok, superseded_by: 'f'.repeat(64), reason: 'x' }), 'OK');
   assert.equal(codeOf(200, { ...ok, outcome: 'stale', age_seconds: 0, superseded_by: 'f'.repeat(64), reason: 'x' }), 'OK');
@@ -96,6 +97,7 @@ test('members per outcome (step 2)', () => {
     assert.equal(codeOf(status, { outcome, ...body }), 'OK', outcome);
     for (const extra of ['receipt', 'trust', 'superseded_by', 'reason', 'age_seconds', 'zz']) {
       if (extra in body) continue;
+      if (outcome === 'not_covered' && extra === 'reason') continue; // spec-0.7.0 (16.7): reason alone is a label's answer
       assert.equal(codeOf(status, { outcome, ...body, [extra]: extra === 'receipt' ? R : 'primary' }), 'E_ENVELOPE', `${outcome} + ${extra}`);
     }
     if (Object.keys(body).length) assert.equal(codeOf(status, { outcome }), 'E_ENVELOPE', `${outcome} without its member`);
@@ -124,7 +126,7 @@ test('member values (step 2)', () => {
   for (const c of ['E_TEAPOT', 'OK', '', 'e_signature', 'E_SIGNATURE ', 5, null]) assert.equal(codeOf(503, { outcome: 'error', error: c }), 'E_ENVELOPE', String(c));
   const PARSE = ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING'];
   // spec-0.4.2: + E_CANON_HEX (a pin) and E_SLICE_AT_CELL.
-  for (const c of ERROR_CODES) assert.equal(codeOf(400, { outcome: 'bad_request', error: c }), [...PARSE, 'E_CANON_HEX', 'E_SLICE_AT_CELL', 'E_SHORT_ID_AMBIGUOUS', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING'].includes(c) ? 'OK' : 'E_ENVELOPE', c);
+  for (const c of ERROR_CODES) assert.equal(codeOf(400, { outcome: 'bad_request', error: c }), [...PARSE, 'E_CANON_HEX', 'E_SLICE_AT_CELL', 'E_SHORT_ID_AMBIGUOUS', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SLICE_MEMBER'].includes(c) ? 'OK' : 'E_ENVELOPE', c);
   // spec-0.6.0 (5.9): E_WHATIF_UNSUPPORTED is the code of a whatif request with solve only; without solve it is E_ENVELOPE.
   const WHATIF = allEnvelopes.find((v) => v.id === 'envelope/whatif-bad-request-unsupported').request;
   assert.equal(checkEnvelope(400, '{"outcome":"bad_request","error":"E_WHATIF_UNSUPPORTED"}', KEYS, WHATIF).code, 'OK');
