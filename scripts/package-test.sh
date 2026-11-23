@@ -13,12 +13,12 @@ IMAGES="${IMAGES:-node:18-slim}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# The package records spec-0.7.0; the spec submodule must be that revision: the commit 99f2493
-# (spec-0.7.0 draft, datumesh-spec-cr 99f2493; CI checkouts do not fetch the submodule's tags).
+# The package records spec-0.7.0; the spec submodule must be that revision: the commit 3fa35db
+# (spec-0.7.0 draft, datumesh-spec-cr 3fa35db; CI checkouts do not fetch the submodule's tags).
 SPEC_HEAD="$(git -C spec rev-parse HEAD)"
 case "$SPEC_HEAD" in
-  99f2493*) echo "== spec submodule at $SPEC_HEAD (spec-0.7.0)" ;;
-  *) echo "spec submodule at $SPEC_HEAD, not spec-0.7.0 (99f2493)"; exit 1 ;;
+  3fa35db*) echo "== spec submodule at $SPEC_HEAD (spec-0.7.0)" ;;
+  *) echo "spec submodule at $SPEC_HEAD, not spec-0.7.0 (3fa35db)"; exit 1 ;;
 esac
 grep -q '"spec": "spec-0.7.0"' package.json
 

@@ -259,11 +259,10 @@ function recompute(receipt: JsonObject, rc: Recompute, sources: Sources): 'recom
       timed(r, h, 'member receipt');
     }
   }
-  // With at least one input receipt (members included), tx is the latest of their txs; a receipt
-  // whose only inputs are empty slices has no tx constraint (SPEC 8.2).
-  if (latestTx !== null && receipt.tx !== latestTx) stop('E_TIME_ORDER', 'tx must be the latest input tx', '$.tx');
-  // A withdrawal states no value to compare (since spec-0.7.0): its inputs were checked above.
-  if (has(receipt, 'withdrawn')) return 'recomputed';
+  // With at least one input receipt (members included), tx is at or after the latest of their txs
+  // (since spec-0.7.0, SPEC 10.1 step 7.5: a withdrawal may raise it); tx at or before asof is step 4.
+  // A receipt whose only inputs are empty slices has no tx constraint (SPEC 8.2).
+  if (latestTx !== null && (receipt.tx as string) < (latestTx as string)) stop('E_TIME_ORDER', 'tx must be at or after the latest input tx', '$.tx');
   // 7.6 Value. No value: the function could not be evaluated (E_EVAL_UNAVAILABLE, not a failure).
   const v = rc.value;
   if (v === undefined) return 'unavailable';
@@ -416,7 +415,8 @@ export function verify(receipt: unknown, keys: unknown, recomputeArg?: Recompute
   let hash: string | null = null;
   try {
     const { receipt: r } = verifySigned(receipt, sources, (h) => (hash = h));
-    const outcome = rc ? recompute(r, rc, sources) : null;
+    // Since spec-0.7.0 a withdrawal is not recomputed: it is a stored version with nothing to evaluate (10.1).
+    const outcome = rc && !has(r, 'withdrawn') ? recompute(r, rc, sources) : null;
     const checked = content !== null;
     if (checked) checkContent(r, content); // 7.7 also after E_EVAL_UNAVAILABLE and E_INPUT_SUPERSEDED; its failure replaces the code
     const evaluated = outcome === 'recomputed';

@@ -17,6 +17,7 @@ Conforms to the Datumesh specification revision `spec-0.7.0` (draft; spec commit
 - **Facets, extensions, labels, catalogue** (SPEC 16.8, 9.6; C2, C7, D121 to D122). Class, function and find-result answers may carry `facets`; object answers may carry `extensions` and, for `N[label]`, `resolved`; `describe` of a catalogue root (`kind` `catalog`) is checked by `checkDescribe`. A method's `fn` may name its defining class (`D/<method>`, 16.3).
 - **Find results** (SPEC 9.6, C2). `checkFindResult(result)` checks a find result's `facets`, `publisher` and `source`; it throws `DatumeshError` `E_DESCRIBE` like `checkDescribe`.
 - **Describe classes and functions.** `checkDescribe(answer, classes?, functions?)`: `classes` is required for a class or object answer (an empty object when none is held) and not for a function or catalogue answer.
+- **Computed tx** (SPEC 10.1 step 7.5, spec 6d0a5c5). With at least one input receipt, a computed receipt's `tx` is at or after the latest input `tx` (and at or before `asof`); earlier is `E_TIME_ORDER`. A withdrawal is not recomputed (level `signed`, whatever `recompute` is given).
 - **Versions.** `VERSION` and the package are `0.7.0`; `SPEC_VERSION` is `spec-0.7.0`.
 
 ## 0.6.2 (part of 0.7.0)
