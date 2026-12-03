@@ -3,6 +3,19 @@
 Releases of `@datumesh/verify`. Earlier releases are described in the commit log and, for the
 specification side, in SPEC.md section 14.
 
+## 0.7.1 (unreleased)
+
+Conforms to the Datumesh specification revision `spec-0.7.1` (datumesh-spec branch `spec-0.7.1` at commit `0edfd28`, not yet released). The vector set is 2300 vectors: the 1388 this library runs, and the 912 that are skipped: the 792 formula-evaluator vectors as before, the 104 vectors of a host of plain files (`files`, `files-bindings`, `files-versions`, `files-members`, `catalog`, `asof-pick`) and the 14 `key-not-held` vectors. The files kinds and `key-not-held` are checked by the reference tool (`tools/files.py`), not by a verifier library (contract S7, S8). `SKIP_REASONS` gives the reason for each skipped kind.
+
+**Compatibility.** A mesh that lists a name from another mesh answers `not_covered` with `E_LISTED_ELSEWHERE`, `mesh` and `name`, and a describe answer or find result of a listed name carries `listed`, `mesh`, `publisher` and `last_seen`. A client on @datumesh/verify < 0.7.1 refuses those (`E_ENVELOPE`, `E_DESCRIBE`). A class or function answer or a find result may now carry members that no describe answer defines: they are ignored, as before.
+
+- **Listed names** (SPEC 5.5, 16.8, 9.6; S1, S2). `checkEnvelope`, `checkSlicePage` and `checkBatch` accept a `not_covered` envelope with `error` `E_LISTED_ELSEWHERE`, with `mesh` and `name` (both required, with that code only). `mesh` is `https://<host>` of `name`'s first segment, or a loopback origin (9.6) for an unrooted host; `name` is a full function name. It is a well-formed `not_covered`, answered as `E_NAME_UNBOUND` is: never a verification result. The result exposes `mesh` and `name` (`null` otherwise). `E_LISTED_ELSEWHERE` is refused in an `error` or `bad_request` envelope and with a receipt or `fault`.
+- **Listed describe answers** (SPEC 16.8). `checkDescribe` checks a function answer's `listed` (`true`), `mesh`, `publisher` and `last_seen` (a date), together, and `mesh` and `last_seen` absent on a name held. A class answer is never listed. `checkDescribe` returns `listed`, `mesh` and `lastSeen` on a function result, and `checkFindResult` checks the same four members and returns `{listed, mesh, lastSeen}`.
+- **Unknown members** (SPEC 16.8, S2). A member of a class or function answer that no describe answer or find result defines is ignored. One defined for another kind is still refused, and object and catalogue answers keep their exact members.
+- **Error codes** (SPEC 10.2). `ERROR_CODES` gains `E_LISTED_ELSEWHERE`, `E_FILES_DOC` and `E_KEY_NOT_HELD`, in that order, after the whatif codes (68 codes). `E_FILES_DOC` may be carried by an error envelope; `E_LISTED_ELSEWHERE` and `E_KEY_NOT_HELD` by no error envelope.
+- **Runner.** `tools/vector-runner.mjs` exports `FILES_KINDS` and `SKIP_REASONS`, and the seven kinds are skipped with their reasons.
+- **Versions.** `VERSION` and the package are `0.7.1`; `SPEC_VERSION` is `spec-0.7.1`.
+
 ## 0.7.0 — spec-0.7.0
 
 Conforms to the Datumesh specification revision `spec-0.7.0` (draft; spec commit `99f2493`, datumesh-spec-cr 99f2493). The vector set is 2134 vectors: the 1342 this library runs pass, and the 792 formula-evaluator vectors (formula, formula-eval, excel, decimal, call) are skipped as before. It also carries the `spec-0.6.2` round (below), which was not released on its own.
