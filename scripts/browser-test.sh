@@ -14,7 +14,7 @@ docker run --rm -v "$ROOT":/w -w /w "$NODE_IMAGE" sh -ec '
   node -e "
     const fs = require(\"fs\"), path = require(\"path\");
     const dir = \"spec/vectors\"; const vs = [];
-    const skip = [\"formula\", \"formula-eval\", \"excel\", \"decimal\", \"call\"]; /* formula-evaluator kinds: not run (tools/vector-runner.mjs) */
+    const skip = [\"formula\", \"formula-eval\", \"excel\", \"decimal\", \"call\", \"files\", \"files-bindings\", \"files-versions\", \"files-members\", \"catalog\", \"asof-pick\", \"key-not-held\"]; /* SKIPPED_KINDS (tools/vector-runner.mjs): the formula-evaluator kinds; since spec-0.7.1 the files-host kinds and key-not-held */
     for (const g of fs.readdirSync(dir).sort()) for (const f of fs.readdirSync(path.join(dir, g)).sort()) { const v = JSON.parse(fs.readFileSync(path.join(dir, g, f), \"utf8\")); if (!skip.includes(v.kind)) vs.push(v); }
     fs.writeFileSync(\".browser-test/vectors.json\", JSON.stringify(vs));"
   npx --no-install esbuild test/browser/entry.mjs --bundle --platform=browser --format=iife --target=chrome100 --outfile=.browser-test/bundle.js --log-level=warning
