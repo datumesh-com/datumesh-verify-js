@@ -49,6 +49,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else summary[key].pass++;
   }
   for (const k of Object.keys(summary).sort()) console.log(`${k.padEnd(22)} ${k.endsWith('(skipped)') ? `skipped ${summary[k].pass}` : `pass ${summary[k].pass} fail ${summary[k].fail}`}`);
-  console.log(`${results.length - skipped - bad}/${results.length - skipped} applicable vectors pass; ${skipped} skipped (${SKIPPED_KINDS.join(', ')}: formula-evaluator kinds)`);
+  console.log(`${results.length - skipped - bad}/${results.length - skipped} applicable vectors pass; ${skipped} skipped (formula-evaluator, files-host and key-not-held kinds: SKIP_REASONS)`);
   process.exit(bad ? 1 : 0);
 }

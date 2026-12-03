@@ -50,8 +50,26 @@ export function expected(v) {
  * none (SPEC 10.1: evaluation comes from the resolver). For such a vector the runner writes
  * exactly `{"id", "error": null, "skipped": "<kind>"}` (SPEC 11, crosscheck/README.md) and the
  * conformance check counts it as skipped.
+ *
+ * Since spec-0.7.1 (contract S7, S8): the kinds of a host of plain files (`files`, `files-bindings`, `files-versions`,
+ * `files-members`, `catalog`, `asof-pick`, 9.10) and `key-not-held` (the reference mesh's convenience route, 5.6) are
+ * checked by tools/files.py, not by a verifier library (F2.6: it verifies given receipts and resolves no names). Each
+ * is skipped the same way, with its reason in SKIP_REASONS.
  */
-export const SKIPPED_KINDS = ['formula', 'formula-eval', 'excel', 'decimal', 'call'];
+const FORMULA_KINDS = ['formula', 'formula-eval', 'excel', 'decimal', 'call'];
+/** Since spec-0.7.1 (S7): the kinds of a host of plain files (9.10). */
+export const FILES_KINDS = ['files', 'files-bindings', 'files-versions', 'files-members', 'catalog', 'asof-pick'];
+const CONVENIENCE_KINDS = ['key-not-held'];
+export const SKIPPED_KINDS = [...FORMULA_KINDS, ...FILES_KINDS, ...CONVENIENCE_KINDS];
+
+const FORMULA_REASON = 'a formula-evaluator kind (SPEC 10.1, 11): evaluation comes from the resolver, not from a verifier library';
+const FILES_REASON = 'a kind of a host of plain files (9.10, contract S7): checked by tools/files.py, not by a verifier library (F2.6)';
+const CONVENIENCE_REASON = 'a convenience route of the reference mesh (5.6, contract S8): carried by no protocol envelope; checked by tools/files.py';
+
+/** Since spec-0.7.1: the reason each skipped kind is skipped (SPEC 11): a non-empty string per kind of SKIPPED_KINDS. */
+export const SKIP_REASONS = Object.fromEntries(
+  SKIPPED_KINDS.map((k) => [k, FORMULA_KINDS.includes(k) ? FORMULA_REASON : FILES_KINDS.includes(k) ? FILES_REASON : CONVENIENCE_REASON]),
+);
 
 const canonicalJson = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
 
