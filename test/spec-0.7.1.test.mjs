@@ -85,6 +85,21 @@ test('E_LISTED_ELSEWHERE: a well-formed not_covered, with no trust and no receip
   assert.deepEqual([r.outcome, r.error, r.trust, r.receiptHash, r.fault], ['not_covered', 'E_LISTED_ELSEWHERE', null, null, null]);
 });
 
+test('E_LISTED_ELSEWHERE: the result gives mesh and name as members, like error (null on every other result)', () => {
+  const r = okEnv(LEBODY);
+  assert.deepEqual([r.mesh, r.name], [LEBODY.mesh, LEBODY.name]);
+  assert.ok(Object.keys(r).includes('mesh') && Object.keys(r).includes('name'));
+  assert.deepEqual(JSON.parse(JSON.stringify(r)).mesh, LEBODY.mesh); // a client that logs or forwards the result keeps where to read the name
+  const u = okEnv(UNROOTED);
+  assert.deepEqual([u.mesh, u.name], [UNROOTED.mesh, UNROOTED.name]);
+  const unbound = okEnv({ outcome: 'not_covered', error: 'E_NAME_UNBOUND' });
+  assert.deepEqual([unbound.mesh, unbound.name], [null, null]);
+  const bad = env(without(LEBODY, 'mesh'));
+  assert.deepEqual([bad.ok, bad.mesh, bad.name], [false, null, null]);
+  const page = checkSlicePage(404, vector('envelope/slice-listed-elsewhere').input, LEKEYS, vector('envelope/slice-listed-elsewhere').request);
+  assert.deepEqual([page.mesh, page.name], [LEBODY.mesh, LEBODY.name]);
+});
+
 test('E_LISTED_ELSEWHERE is answered as E_NAME_UNBOUND is (S1: never a verification result)', () => {
   const listed = okEnv(LEBODY);
   const unbound = okEnv({ outcome: 'not_covered', error: 'E_NAME_UNBOUND' });

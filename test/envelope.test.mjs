@@ -29,7 +29,7 @@ test('there are envelope vectors for every outcome', () => {
 for (const v of envelopes) {
   test(`checkEnvelope: ${v.id} -> ${v.valid ? v.outcome : v.error}`, () => {
     const r = checkEnvelope(v.status, v.input, keysOf(v), v.request);
-    assert.deepEqual(Object.keys(r).filter((k) => !['cycle', 'kind', 'scenario'].includes(k)).sort(), ['code', 'detail', 'error', 'fault', 'fnHash', 'foreignDetail', 'ok', 'outcome', 'path', 'pending', 'receiptHash', 'resolved', 'shadows', 'trust']); // spec-0.6.0 adds cycle, kind and scenario (checked in spec-0.6.0.test.mjs); // fault since spec-0.4.0, pending since spec-0.4.1, fnHash since spec-0.4.2, foreignDetail since spec-0.4.3, error, resolved and shadows since spec-0.5.0
+    assert.deepEqual(Object.keys(r).filter((k) => !['cycle', 'kind', 'scenario'].includes(k)).sort(), ['code', 'detail', 'error', 'fault', 'fnHash', 'foreignDetail', 'mesh', 'name', 'ok', 'outcome', 'path', 'pending', 'receiptHash', 'resolved', 'shadows', 'trust']); // spec-0.7.1 (5.5, S1): mesh and name, null but with E_LISTED_ELSEWHERE; // spec-0.6.0 adds cycle, kind and scenario (checked in spec-0.6.0.test.mjs); // fault since spec-0.4.0, pending since spec-0.4.1, fnHash since spec-0.4.2, foreignDetail since spec-0.4.3, error, resolved and shadows since spec-0.5.0
     if (v.valid) {
       assert.equal(r.ok, true, r.detail);
       assert.equal(r.code, 'OK');
