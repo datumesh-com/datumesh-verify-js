@@ -2,7 +2,7 @@
 // Synchronous, offline; the embedded receipt is verified through step 6 with the given keys.
 import { DatumeshError, ERROR_CODES, type ErrorCode } from './errors.js';
 import { has, isObject, memberPath, normalizeValue, sortedKeys, toJson, type JsonObject, type JsonValue } from './json.js';
-import { LIMITS, URL_RE, checkDnsName, checkFunctionName, checkNumber, checkString, compareValues, isHex, isInstant, loopbackOrigin } from './lexical.js';
+import { LIMITS, URL_RE, checkDnsName, checkFunctionName, checkNumber, checkString, compareValues, isHex, isInstant, listedMeshOk, loopbackOrigin } from './lexical.js';
 import { sha256Hex } from './hash.js';
 import { jcsBytes, jcsText } from './jcs.js';
 import { collectSources, type Sources } from './keys.js';
@@ -161,6 +161,10 @@ interface EnvelopeCommon {
   error: ErrorCode | null;
   /** Since spec-0.6.0 (5.5, 15.12): the `cycle` of an `error` envelope when ok and present, else null. */
   cycle: Cycle | null;
+  /** Since spec-0.7.1 (S1, 5.5): the `mesh` of a `not_covered` envelope with E_LISTED_ELSEWHERE when ok, else null: the origin of `name`'s host. */
+  mesh: string | null;
+  /** Since spec-0.7.1 (S1, 5.5): the `name` of a `not_covered` envelope with E_LISTED_ELSEWHERE when ok, else null: the full function name it lists. */
+  name: string | null;
 }
 
 /**
@@ -245,7 +249,7 @@ export interface Shadows {
 const MEMBERS: Record<Outcome, { required: string[]; optional: string[] }> = {
   ok: { required: ['receipt', 'trust'], optional: ['superseded_by', 'reason', 'fn_hash', 'resolved', 'shadows'] },
   stale: { required: ['receipt', 'trust', 'age_seconds'], optional: ['superseded_by', 'reason', 'fn_hash', 'resolved', 'shadows'] },
-  not_covered: { required: [], optional: ['fault', 'error', 'fn_hash', 'resolved', 'shadows', 'receipt', 'trust', 'reason'] }, // receipt, trust and reason since spec-0.7.0 (R1, 5.5)
+  not_covered: { required: [], optional: ['fault', 'error', 'fn_hash', 'resolved', 'shadows', 'receipt', 'trust', 'reason', 'mesh', 'name'] }, // receipt, trust and reason since spec-0.7.0 (R1, 5.5); mesh and name since spec-0.7.1 (S1)
   unlicensed: { required: [], optional: ['fn_hash', 'resolved', 'shadows'] },
   payment_required: { required: ['quote'], optional: ['fn_hash', 'resolved', 'shadows'] },
   rate_limited: { required: ['retry_after_seconds'], optional: ['fn_hash'] },
@@ -272,9 +276,11 @@ const PARSE_CODES: readonly string[] = ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_
 const BAD_REQUEST_CODES: readonly string[] = [...PARSE_CODES, 'E_CANON_HEX', 'E_SLICE_AT_CELL', 'E_JOB_UNKNOWN', 'E_SHORT_ID_AMBIGUOUS', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_WHATIF_UNSUPPORTED', 'E_SLICE_MEMBER'];
 
 /** SPEC 5.5, 10.2 (since spec-0.5.0): the codes no error envelope carries: the client's E_ENVELOPE and E_DESCRIBE, the request codes, the key codes, the define and write codes and the eight class codes; since spec-0.6.0 E_WHATIF_UNSUPPORTED, a bad_request code. */
-const NOT_ERROR_CODES: readonly string[] = ['E_ENVELOPE', 'E_DESCRIBE', 'E_JOB_UNKNOWN', 'E_SLICE_AT_CELL', 'E_NAME_UNBOUND', 'E_SHORT_ID_AMBIGUOUS', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_UNROOTED_INPUT', 'E_NAMESPACE_SUSPENDED', 'E_CLASS_MEMBER', 'E_CLASS_PARENT', 'E_CLASS_INHERIT', 'E_CLASS_OVERRIDE', 'E_CLASS_FINAL', 'E_CLASS_METHOD', 'E_CLASS_INTERFACE', 'E_CLASS_OWNER', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION'];
+const NOT_ERROR_CODES: readonly string[] = ['E_ENVELOPE', 'E_DESCRIBE', 'E_JOB_UNKNOWN', 'E_SLICE_AT_CELL', 'E_NAME_UNBOUND', 'E_SHORT_ID_AMBIGUOUS', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_UNROOTED_INPUT', 'E_NAMESPACE_SUSPENDED', 'E_CLASS_MEMBER', 'E_CLASS_PARENT', 'E_CLASS_INHERIT', 'E_CLASS_OVERRIDE', 'E_CLASS_FINAL', 'E_CLASS_METHOD', 'E_CLASS_INTERFACE', 'E_CLASS_OWNER', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION', 'E_LISTED_ELSEWHERE', 'E_KEY_NOT_HELD'];
+// spec-0.7.1 (5.5, 10.2): E_LISTED_ELSEWHERE is a not_covered code; E_KEY_NOT_HELD a code of the convenience routes (5.6). E_FILES_DOC is none of these: an error envelope may carry it.
 /** SPEC 5.5 (since spec-0.5.0): the codes a not_covered envelope carries in `error`. */
-const NOT_COVERED_CODES: readonly string[] = ['E_NAME_UNBOUND', 'E_NAMESPACE_SUSPENDED'];
+// Since spec-0.7.1 (S1): E_LISTED_ELSEWHERE, with mesh and name.
+const NOT_COVERED_CODES: readonly string[] = ['E_NAME_UNBOUND', 'E_NAMESPACE_SUSPENDED', 'E_LISTED_ELSEWHERE'];
 /** SPEC 5.5 (since spec-0.5.0): the arguments of `resolved` resolutions. */
 // Since spec-0.7.0 (K10, 16.7): a chain link is a resolution of its own, timed as a lookup is.
 const RESOLUTION_KINDS: readonly string[] = ['alias', 'chain', 'default', 'method', 'lookup'];
@@ -346,6 +352,8 @@ function members(o: JsonValue, numbers: Map<string, string>): Outcome {
   if (outcome === 'not_covered') notCoveredShape(o);
   else if (isObject(o.receipt) && has(o.receipt, 'withdrawn')) bad('a withdrawal answers not_covered only', '$.receipt');
   if (outcome === 'not_covered' && has(o, 'fault') && has(o, 'error')) bad('not_covered carries fault or error, not both', '$.error');
+  // Since spec-0.7.1 (S1, 5.5): mesh and name are present exactly with E_LISTED_ELSEWHERE, and then both.
+  if ((o.error === 'E_LISTED_ELSEWHERE') !== has(o, 'mesh') || has(o, 'mesh') !== has(o, 'name')) bad('mesh and name are present exactly with E_LISTED_ELSEWHERE', has(o, 'mesh') ? '$.mesh' : '$');
   // Since spec-0.4.3: detail is present exactly when error is E_FOREIGN_UNAVAILABLE (only an
   // error envelope may carry either: the table above and the code lists below).
   if (outcome === 'error' && (o.error === 'E_FOREIGN_UNAVAILABLE') !== has(o, 'detail')) bad('detail is present exactly when error is E_FOREIGN_UNAVAILABLE', has(o, 'detail') ? '$.detail' : '$');
@@ -363,7 +371,7 @@ function members(o: JsonValue, numbers: Map<string, string>): Outcome {
           // E_JOB_UNKNOWN only at a job URL: checked against the request in step 5.
           if (typeof v !== 'string' || !BAD_REQUEST_CODES.includes(v)) bad('a bad_request carries a code that parsing a cell URI raises (SPEC 5.4), E_CANON_HEX, E_SLICE_AT_CELL, E_JOB_UNKNOWN at a job URL, or (since spec-0.5.0) E_SHORT_ID_AMBIGUOUS, E_KEY_NORMALISATION or E_KEY_ENCODING', p);
         } else if (outcome === 'not_covered') {
-          if (typeof v !== 'string' || !NOT_COVERED_CODES.includes(v)) bad('not_covered carries only E_NAME_UNBOUND or E_NAMESPACE_SUSPENDED in error (since spec-0.5.0)', p);
+          if (typeof v !== 'string' || !NOT_COVERED_CODES.includes(v)) bad('not_covered carries only E_NAME_UNBOUND, E_NAMESPACE_SUSPENDED (since spec-0.5.0) or E_LISTED_ELSEWHERE (since spec-0.7.1) in error', p);
         } else if (typeof v !== 'string' || NOT_ERROR_CODES.includes(v) || !(ERROR_CODES as readonly string[]).includes(v)) {
           bad('error is a code from SPEC.md 10.2 other than the codes of 5.5 that no error envelope carries', p);
         }
@@ -373,6 +381,15 @@ function members(o: JsonValue, numbers: Map<string, string>): Outcome {
         break;
       case 'fn_hash':
         if (typeof v !== 'string' || !HEX64.test(v)) bad('fn_hash is a function hash: 64 lowercase hex digits', p);
+        break;
+      case 'mesh':
+        // Since spec-0.7.1 (S1, 5.5): the origin of the listed name's host (see `name`), with E_LISTED_ELSEWHERE only.
+        if (!listedMeshOk(v, o.name)) bad("mesh is the origin of the listed name's host, https://<host>, or a loopback origin for an unrooted host (9.6)", p);
+        break;
+      case 'name':
+        // Since spec-0.7.1 (S1, 2.3): a full function name, the one E_LISTED_ELSEWHERE names.
+        if (typeof v !== 'string') bad('name is a full function name', p);
+        inner(() => checkFunctionName(v as string, p), p);
         break;
       case 'job':
         if (typeof v !== 'string' || !JOB_RE.test(v)) bad('job is 32 to 64 lowercase hex digits', p);
@@ -595,8 +612,10 @@ function shadowsMember(v: JsonValue, path: string): void {
 const plain = <T>(v: JsonValue): T => JSON.parse(jcsText(v)) as T;
 
 /** The members the result exposes (5.5, since spec-0.5.0): resolved, shadows and the error of the outcome. */
-function exposed(env: JsonObject, outcome: Outcome): Pick<EnvelopeCommon, 'resolved' | 'shadows' | 'error' | 'cycle'> {
+function exposed(env: JsonObject, outcome: Outcome): Pick<EnvelopeCommon, 'resolved' | 'shadows' | 'error' | 'cycle' | 'mesh' | 'name'> {
   return {
+    mesh: has(env, 'mesh') ? (env.mesh as string) : null,
+    name: has(env, 'name') ? (env.name as string) : null,
     resolved: has(env, 'resolved') ? plain<Resolved>(env.resolved as JsonValue) : null,
     shadows: has(env, 'shadows') ? plain<Shadows>(env.shadows as JsonValue) : null,
     error: (outcome === 'not_covered' || outcome === 'bad_request' || outcome === 'error') && has(env, 'error') ? (env.error as ErrorCode) : null,
@@ -707,7 +726,7 @@ const atPath = (prefix: string, p: string | null) => (p === null ? prefix : p.re
  * their canonical text, which the scenario's echo is compared with, and `solve`.
  */
 type Req = { cell_id?: string; asof?: string; job?: string; fn_hash?: string; mesh?: string; overrides?: JsonValue[]; overridesText?: string; solve?: string };
-const failed = (code: ErrorCode, detail: string, path: string | null, receiptHash: string | null = null): EnvelopeResult => ({ ok: false, kind: null, code, outcome: null, trust: null, receiptHash, scenario: null, detail, path, fault: null, pending: null, fnHash: null, foreignDetail: null, resolved: null, shadows: null, error: null, cycle: null });
+const failed = (code: ErrorCode, detail: string, path: string | null, receiptHash: string | null = null): EnvelopeResult => ({ ok: false, kind: null, code, outcome: null, trust: null, receiptHash, scenario: null, detail, path, fault: null, pending: null, fnHash: null, foreignDetail: null, resolved: null, shadows: null, error: null, cycle: null, mesh: null, name: null });
 
 /**
  * SPEC 5.5 step 6 for a verified receipt: `primary` exactly when its condition holds; with the
@@ -1062,7 +1081,7 @@ function checkPage(status: number, o: JsonObject, numbers: Map<string, string>, 
     out.push({ outcome: m.outcome as 'ok' | 'stale', trust: m.trust as Trust, receiptHash: r.hash, fnHash: mecho, cell });
   }
   const page: SlicePage = { slice, members: out, next: has(o, 'next') ? (o.next as string) : null };
-  return { ok: true, kind: null, code: 'OK', outcome: 'ok', trust: null, receiptHash: null, scenario: null, cycle: null, detail: `a page of ${out.length} members${page.next ? ', and a next page' : ''}`, path: null, fault: null, pending: null, fnHash: echo, foreignDetail: null, resolved: null, shadows: null, error: null, page };
+  return { ok: true, kind: null, code: 'OK', outcome: 'ok', trust: null, receiptHash: null, scenario: null, cycle: null, detail: `a page of ${out.length} members${page.next ? ', and a next page' : ''}`, path: null, fault: null, pending: null, fnHash: echo, foreignDetail: null, resolved: null, shadows: null, error: null, mesh: null, name: null, page };
 }
 
 function slicePage(status: number, o: JsonValue, numbers: Map<string, string>, sources: Sources, request: SliceRequest): SlicePageResult {

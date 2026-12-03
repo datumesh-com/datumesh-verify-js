@@ -300,6 +300,20 @@ export function loopbackOrigin(url: string): string | null {
   return m[0];
 }
 
+/**
+ * SPEC 5.5, 16.8 (since spec-0.7.1, S1, S2): the `mesh` of a listed name is the origin of the name's host,
+ * `https://<host>`, or, for an unrooted host (2.5), a loopback origin (9.6): `http://` on 127.0.0.1, [::1] or
+ * localhost (lowercase), an optional port of 1 to 65535 without leading zeros, and no path. False for any other
+ * value, and for a name that is not a string.
+ */
+export function listedMeshOk(mesh: unknown, name: unknown): boolean {
+  if (typeof mesh !== 'string' || typeof name !== 'string') return false;
+  const host = name.split('/')[0];
+  if (mesh === `https://${host}`) return true;
+  const m = /^http:\/\/(?:127\.0\.0\.1|\[::1\]|localhost)(?::([1-9][0-9]{0,4}))?$/.exec(mesh);
+  return m !== null && lastLabelIsInvalid(host) && (m[1] === undefined || Number(m[1]) <= 65535);
+}
+
 /** The last label of a host is `invalid`: an unrooted host (2.5). Assumes a DNS name. */
 export function lastLabelIsInvalid(host: string): boolean {
   return host.split('.').pop() === 'invalid';
