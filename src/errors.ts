@@ -1,5 +1,5 @@
 /** The spec revision this library conforms to. */
-export const SPEC_VERSION = 'spec-0.7.0';
+export const SPEC_VERSION = 'spec-0.7.1';
 
 /**
  * Every error code defined by SPEC.md 10.2, in the order of that table. `E_EVAL_UNAVAILABLE` and
@@ -77,6 +77,9 @@ export const ERROR_CODES = [
   'E_DESCRIBE',
   'E_WHATIF_UNSUPPORTED',
   'E_WHATIF_NO_SOLUTION',
+  'E_LISTED_ELSEWHERE',
+  'E_FILES_DOC',
+  'E_KEY_NOT_HELD',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
