@@ -200,10 +200,10 @@ test('item 1: probes agree with the reference tool (mesh documents, poll, next)'
 // ------------------------------------------------------------------------------------------
 
 test('item 2: ERROR_CODES gains fourteen codes after E_FOREIGN_UNAVAILABLE, in the order of 10.2', () => {
-  assert.equal(ERROR_CODES.length, 65); // 63 at spec-0.5.0; spec-0.6.0 appends E_WHATIF_UNSUPPORTED and E_WHATIF_NO_SOLUTION (last, after E_DESCRIBE)
+  assert.equal(ERROR_CODES.length, 68); // 63 at spec-0.5.0; spec-0.6.0 appends E_WHATIF_UNSUPPORTED and E_WHATIF_NO_SOLUTION (after E_DESCRIBE); spec-0.7.1 E_LISTED_ELSEWHERE, E_FILES_DOC and E_KEY_NOT_HELD (last)
   const i = ERROR_CODES.indexOf('E_FOREIGN_UNAVAILABLE');
   assert.equal(i, 48);
-  assert.deepEqual(ERROR_CODES.slice(i + 1), ['E_UNROOTED_INPUT', 'E_NAMESPACE_SUSPENDED', 'E_CLASS_MEMBER', 'E_CLASS_PARENT', 'E_CLASS_INHERIT', 'E_CLASS_OVERRIDE', 'E_CLASS_FINAL', 'E_CLASS_METHOD', 'E_CLASS_INTERFACE', 'E_CLASS_OWNER', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS', 'E_DESCRIBE', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION']);
+  assert.deepEqual(ERROR_CODES.slice(i + 1), ['E_UNROOTED_INPUT', 'E_NAMESPACE_SUSPENDED', 'E_CLASS_MEMBER', 'E_CLASS_PARENT', 'E_CLASS_INHERIT', 'E_CLASS_OVERRIDE', 'E_CLASS_FINAL', 'E_CLASS_METHOD', 'E_CLASS_INTERFACE', 'E_CLASS_OWNER', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS', 'E_DESCRIBE', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION', 'E_LISTED_ELSEWHERE', 'E_FILES_DOC', 'E_KEY_NOT_HELD']); // the last three: spec-0.7.1
   assert.equal(new Set(ERROR_CODES).size, ERROR_CODES.length);
   // The formula codes of 15.11 are not in 10.2: E_FORMULA_KEY and E_FORMULA_DISPATCH_KEY are faults, not codes.
   assert.equal(ERROR_CODES.some((c) => c.startsWith('E_FORMULA')), false);
@@ -1107,11 +1107,12 @@ test('re-pin 1: bad_request carries exactly the parse codes, E_CANON_HEX, E_SLIC
 // Re-pin 2: the exact list of codes an error envelope may not carry (5.5, 10.2)
 // ------------------------------------------------------------------------------------------
 
-test('re-pin 2: an error envelope carries every code of 10.2 except exactly the 20 listed (18 at spec-0.5.0, + the two whatif codes, spec-0.6.0)', () => {
+test('re-pin 2: an error envelope carries every code of 10.2 except exactly the 22 listed (18 at spec-0.5.0, + the two whatif codes, spec-0.6.0, + E_LISTED_ELSEWHERE and E_KEY_NOT_HELD, spec-0.7.1)', () => {
   const v = byId['envelope/error-500'];
   const NOT_IN_ERROR = ['E_ENVELOPE', 'E_DESCRIBE', 'E_JOB_UNKNOWN', 'E_SLICE_AT_CELL', 'E_NAME_UNBOUND', 'E_SHORT_ID_AMBIGUOUS', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_UNROOTED_INPUT', 'E_NAMESPACE_SUSPENDED',
-    'E_CLASS_MEMBER', 'E_CLASS_PARENT', 'E_CLASS_INHERIT', 'E_CLASS_OVERRIDE', 'E_CLASS_FINAL', 'E_CLASS_METHOD', 'E_CLASS_INTERFACE', 'E_CLASS_OWNER', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION'];
-  assert.equal(NOT_IN_ERROR.length, 20); // the client's 2, the request codes 6 (E_JOB_UNKNOWN, E_SLICE_AT_CELL, E_NAME_UNBOUND, E_SHORT_ID_AMBIGUOUS and the two key codes), the define and write codes 10
+    'E_CLASS_MEMBER', 'E_CLASS_PARENT', 'E_CLASS_INHERIT', 'E_CLASS_OVERRIDE', 'E_CLASS_FINAL', 'E_CLASS_METHOD', 'E_CLASS_INTERFACE', 'E_CLASS_OWNER', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION',
+    'E_LISTED_ELSEWHERE', 'E_KEY_NOT_HELD']; // spec-0.7.1 (5.5): a not_covered code, and a convenience-route code no protocol envelope carries; E_FILES_DOC is allowed
+  assert.equal(NOT_IN_ERROR.length, 22); // the client's 2, the request codes 6 (E_JOB_UNKNOWN, E_SLICE_AT_CELL, E_NAME_UNBOUND, E_SHORT_ID_AMBIGUOUS and the two key codes), the define and write codes 10
   for (const c of NOT_IN_ERROR) assert.ok(ERROR_CODES.includes(c), c);
   for (const c of ERROR_CODES) {
     // E_FOREIGN_UNAVAILABLE is allowed in `error`, with status 502 and a `detail` (5.5)

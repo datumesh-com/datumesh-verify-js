@@ -65,14 +65,14 @@ const ids = (kind, valid) => fresh.filter((v) => v.kind === kind && (valid === u
 // Versions, the submodule, the changelog
 // ------------------------------------------------------------------------------------------
 
-test('versions name spec-0.7.0 and 0.7.0 (both builds, package.json)', () => {
-  assert.equal(lib.SPEC_VERSION, 'spec-0.7.0');
-  assert.equal(cjs.SPEC_VERSION, 'spec-0.7.0');
-  assert.equal(lib.VERSION, '0.7.0');
-  assert.equal(cjs.VERSION, '0.7.0');
+test('versions name spec-0.7.1 and 0.7.1 (both builds, package.json; moved with the spec-0.7.1 bump)', () => {
+  assert.equal(lib.SPEC_VERSION, 'spec-0.7.1');
+  assert.equal(cjs.SPEC_VERSION, 'spec-0.7.1');
+  assert.equal(lib.VERSION, '0.7.1');
+  assert.equal(cjs.VERSION, '0.7.1');
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.7.0');
-  assert.equal(pkg.datumesh.spec, 'spec-0.7.0');
+  assert.equal(pkg.version, '0.7.1');
+  assert.equal(pkg.datumesh.spec, 'spec-0.7.1');
 });
 
 test('the spec-0.6.0 vectors are all still there: 1567 of the 2134 (the 142 of spec-0.6.1, the 159 of spec-0.6.2, and the vectors of the classes round and the 0.7 round, spec-0.7.0 draft 8ca67ea, are not 0.6.0 vectors), 95 of them new (11 call, skipped)', () => {
@@ -120,7 +120,7 @@ test('a scenario vector gives the runner the outcome and no receipt hash or trus
 test('10.2: the two whatif codes follow E_DESCRIBE, in that order', () => {
   const i = ERROR_CODES.indexOf('E_DESCRIBE');
   assert.ok(i > 0);
-  assert.deepEqual(ERROR_CODES.slice(i), ['E_DESCRIBE', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION']);
+  assert.deepEqual(ERROR_CODES.slice(i, i + 3), ['E_DESCRIBE', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION']); // spec-0.7.1 appends three after them
   assert.equal(new Set(ERROR_CODES).size, ERROR_CODES.length);
   assert.deepEqual(cjs.ERROR_CODES, ERROR_CODES);
 });

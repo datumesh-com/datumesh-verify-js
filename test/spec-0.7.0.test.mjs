@@ -76,14 +76,14 @@ const nc = (body, request = NCREQ, keys = NCKEYS, status = 404) => checkEnvelope
 // Versions
 // ------------------------------------------------------------------------------------------
 
-test('versions name spec-0.7.0 and 0.7.0 (both builds, package.json)', () => {
-  assert.equal(lib.SPEC_VERSION, 'spec-0.7.0');
-  assert.equal(cjs.SPEC_VERSION, 'spec-0.7.0');
-  assert.equal(lib.VERSION, '0.7.0');
-  assert.equal(cjs.VERSION, '0.7.0');
+test('versions name spec-0.7.1 and 0.7.1 (both builds, package.json; moved with the spec-0.7.1 bump)', () => {
+  assert.equal(lib.SPEC_VERSION, 'spec-0.7.1');
+  assert.equal(cjs.SPEC_VERSION, 'spec-0.7.1');
+  assert.equal(lib.VERSION, '0.7.1');
+  assert.equal(cjs.VERSION, '0.7.1');
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.7.0');
-  assert.equal(pkg.datumesh.spec, 'spec-0.7.0');
+  assert.equal(pkg.version, '0.7.1');
+  assert.equal(pkg.datumesh.spec, 'spec-0.7.1');
 });
 
 // ------------------------------------------------------------------------------------------
