@@ -45,7 +45,7 @@ async function conforms(ids) {
   }
 }
 const idsWhere = (f) => all.filter(f).map((v) => v.id);
-const isNew060 = (v) => /^(spec-0\.6\.[012]|spec-0\.7\.0|classes-round)/.test(v.description ?? ''); // build2-part1: the new vectors (0.6.0, 0.6.1, 0.6.2; and, at datumesh-spec-cr 8ca67ea, those of the classes round and of spec-0.7.0) are not part of the older blocks
+const isNew060 = (v) => /^(spec-0\.6\.[012]|spec-0\.7\.[01]|classes-round)/.test(v.description ?? ''); // spec-0.7.1 (0edfd28): its vectors too // build2-part1: the new vectors (0.6.0, 0.6.1, 0.6.2; and, at datumesh-spec-cr 8ca67ea, those of the classes round and of spec-0.7.0) are not part of the older blocks
 
 /** Probes: the reference tool's verdict for each (item, vector); `success` means accepted. */
 const probes = gunzipSync(readFileSync(join(root, 'test', 'fixtures', 'oracle-probes-0.5.0.jsonl.gz'))).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));

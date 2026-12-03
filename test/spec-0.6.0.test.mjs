@@ -76,7 +76,7 @@ test('versions name spec-0.7.0 and 0.7.0 (both builds, package.json)', () => {
 });
 
 test('the spec-0.6.0 vectors are all still there: 1567 of the 2134 (the 142 of spec-0.6.1, the 159 of spec-0.6.2, and the vectors of the classes round and the 0.7 round, spec-0.7.0 draft 8ca67ea, are not 0.6.0 vectors), 95 of them new (11 call, skipped)', () => {
-  assert.equal(all.filter((v) => !/^(spec-0\.6\.[12]|spec-0\.7\.0|classes-round)/.test(v.description)).length, 1566); // 1567 until 6d0a5c5 rewrote invalid/receipt-computed-tx (its description now says spec-0.7.0 or classes-round)
+  assert.equal(all.filter((v) => !/^(spec-0\.6\.[12]|spec-0\.7\.[01]|classes-round)/.test(v.description)).length, 1566); // spec-0.7.1: its 161 vectors' descriptions start 'spec-0.7.1:' // 1567 until 6d0a5c5 rewrote invalid/receipt-computed-tx (its description now says spec-0.7.0 or classes-round)
   assert.equal(fresh.length, 95);
   assert.equal(fresh.filter((v) => v.kind === 'call').length, 11);
   assert.equal(fresh.filter((v) => !SKIPPED_KINDS.includes(v.kind)).length, 84);

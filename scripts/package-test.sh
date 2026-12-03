@@ -13,14 +13,15 @@ IMAGES="${IMAGES:-node:18-slim}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# The package records spec-0.7.0; the spec submodule must be that revision: the commit 8be69cc
-# (the tag spec-0.7.0; CI checkouts do not fetch the submodule's tags).
+# The package records spec-0.7.1; the spec submodule must be that revision: the branch spec-0.7.1 at
+# 0edfd281585f4d4e134a88631543436263ef20ae, not yet released; replaced by the tagged release commit at the spec
+# release (CI checkouts do not fetch the submodule's tags).
 SPEC_HEAD="$(git -C spec rev-parse HEAD)"
 case "$SPEC_HEAD" in
-  8be69cc*) echo "== spec submodule at $SPEC_HEAD (spec-0.7.0)" ;;
-  *) echo "spec submodule at $SPEC_HEAD, not spec-0.7.0 (8be69cc)"; exit 1 ;;
+  0edfd281585f4d4e134a88631543436263ef20ae) echo "== spec submodule at $SPEC_HEAD (spec-0.7.1, not yet released)" ;;
+  *) echo "spec submodule at $SPEC_HEAD, not spec-0.7.1 (0edfd281585f4d4e134a88631543436263ef20ae)"; exit 1 ;;
 esac
-grep -q '"spec": "spec-0.7.0"' package.json
+grep -q '"spec": "spec-0.7.1"' package.json
 
 echo "== npm pack (in node:18-slim)"
 docker run --rm -v "$ROOT":/src:ro -v "$WORK":/out node:18-slim sh -ec '

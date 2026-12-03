@@ -398,9 +398,9 @@ test('label_fold: a canonical label is its own folding', () => {
 // C2: find results
 // ------------------------------------------------------------------------------------------
 
-test('every find-result vector (16): valid ones pass, invalid ones are E_DESCRIBE', () => {
+test('every find-result vector (22): valid ones pass, invalid ones are E_DESCRIBE', () => {
   const vs = loadVectors().filter((v) => v.kind === 'find-result');
-  assert.equal(vs.length, 16);
+  assert.equal(vs.length, 22); // 16 at spec-0.7.0; spec-0.7.1 (0edfd28): + 6 (listed results, unknown members)
   for (const v of vs) assert.equal(codeOf(() => lib.checkFindResult(v.input)), v.valid ? 'OK' : v.error, v.id);
 });
 
