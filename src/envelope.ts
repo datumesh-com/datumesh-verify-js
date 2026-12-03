@@ -161,16 +161,10 @@ interface EnvelopeCommon {
   error: ErrorCode | null;
   /** Since spec-0.6.0 (5.5, 15.12): the `cycle` of an `error` envelope when ok and present, else null. */
   cycle: Cycle | null;
-}
-
-/**
- * Since spec-0.7.1 (S1, 5.5): the `mesh` and `name` of a `not_covered` envelope with E_LISTED_ELSEWHERE, present on such a
- * result only: `mesh` is the origin of `name`'s host, `name` the full function name the mesh lists. Like `reason`, they are
- * properties of the result but not enumerable members, so the result's member list is the same for every outcome.
- */
-export interface NotCoveredListed {
-  readonly mesh?: string;
-  readonly name?: string;
+  /** Since spec-0.7.1 (S1, 5.5): the `mesh` of a `not_covered` envelope with E_LISTED_ELSEWHERE when ok, else null: the origin of `name`'s host. */
+  mesh: string | null;
+  /** Since spec-0.7.1 (S1, 5.5): the `name` of a `not_covered` envelope with E_LISTED_ELSEWHERE when ok, else null: the full function name it lists. */
+  name: string | null;
 }
 
 /**
@@ -217,7 +211,7 @@ export interface ScenarioEnvelope extends EnvelopeCommon {
  * rate_limited, error, bad_request, pending), or a failed check (`ok` false), whose `receiptHash`
  * is the hash of an embedded receipt that verified through step 6, else null. `kind` is null.
  */
-export interface OtherEnvelope extends EnvelopeCommon, NotCoveredReason, NotCoveredListed {
+export interface OtherEnvelope extends EnvelopeCommon, NotCoveredReason {
   ok: boolean;
   kind: null;
   /** The envelope's outcome when ok, else null. */
@@ -618,8 +612,10 @@ function shadowsMember(v: JsonValue, path: string): void {
 const plain = <T>(v: JsonValue): T => JSON.parse(jcsText(v)) as T;
 
 /** The members the result exposes (5.5, since spec-0.5.0): resolved, shadows and the error of the outcome. */
-function exposed(env: JsonObject, outcome: Outcome): Pick<EnvelopeCommon, 'resolved' | 'shadows' | 'error' | 'cycle'> {
+function exposed(env: JsonObject, outcome: Outcome): Pick<EnvelopeCommon, 'resolved' | 'shadows' | 'error' | 'cycle' | 'mesh' | 'name'> {
   return {
+    mesh: has(env, 'mesh') ? (env.mesh as string) : null,
+    name: has(env, 'name') ? (env.name as string) : null,
     resolved: has(env, 'resolved') ? plain<Resolved>(env.resolved as JsonValue) : null,
     shadows: has(env, 'shadows') ? plain<Shadows>(env.shadows as JsonValue) : null,
     error: (outcome === 'not_covered' || outcome === 'bad_request' || outcome === 'error') && has(env, 'error') ? (env.error as ErrorCode) : null,
@@ -730,7 +726,7 @@ const atPath = (prefix: string, p: string | null) => (p === null ? prefix : p.re
  * their canonical text, which the scenario's echo is compared with, and `solve`.
  */
 type Req = { cell_id?: string; asof?: string; job?: string; fn_hash?: string; mesh?: string; overrides?: JsonValue[]; overridesText?: string; solve?: string };
-const failed = (code: ErrorCode, detail: string, path: string | null, receiptHash: string | null = null): EnvelopeResult => ({ ok: false, kind: null, code, outcome: null, trust: null, receiptHash, scenario: null, detail, path, fault: null, pending: null, fnHash: null, foreignDetail: null, resolved: null, shadows: null, error: null, cycle: null });
+const failed = (code: ErrorCode, detail: string, path: string | null, receiptHash: string | null = null): EnvelopeResult => ({ ok: false, kind: null, code, outcome: null, trust: null, receiptHash, scenario: null, detail, path, fault: null, pending: null, fnHash: null, foreignDetail: null, resolved: null, shadows: null, error: null, cycle: null, mesh: null, name: null });
 
 /**
  * SPEC 5.5 step 6 for a verified receipt: `primary` exactly when its condition holds; with the
@@ -888,11 +884,6 @@ function checkParsed(status: number, o: JsonValue, numbers: Map<string, string>,
  */
 function withReason<T extends object>(result: T, env: JsonObject): T {
   if (env.outcome === 'not_covered' && has(env, 'reason')) Object.defineProperty(result, 'reason', { value: env.reason, enumerable: false, configurable: true, writable: false });
-  // Since spec-0.7.1 (S1): a listed name's mesh and name, not enumerable members either (see NotCoveredListed).
-  if (env.outcome === 'not_covered' && env.error === 'E_LISTED_ELSEWHERE') {
-    Object.defineProperty(result, 'mesh', { value: env.mesh, enumerable: false, configurable: true, writable: false });
-    Object.defineProperty(result, 'name', { value: env.name, enumerable: false, configurable: true, writable: false });
-  }
   return result;
 }
 
@@ -1090,7 +1081,7 @@ function checkPage(status: number, o: JsonObject, numbers: Map<string, string>, 
     out.push({ outcome: m.outcome as 'ok' | 'stale', trust: m.trust as Trust, receiptHash: r.hash, fnHash: mecho, cell });
   }
   const page: SlicePage = { slice, members: out, next: has(o, 'next') ? (o.next as string) : null };
-  return { ok: true, kind: null, code: 'OK', outcome: 'ok', trust: null, receiptHash: null, scenario: null, cycle: null, detail: `a page of ${out.length} members${page.next ? ', and a next page' : ''}`, path: null, fault: null, pending: null, fnHash: echo, foreignDetail: null, resolved: null, shadows: null, error: null, page };
+  return { ok: true, kind: null, code: 'OK', outcome: 'ok', trust: null, receiptHash: null, scenario: null, cycle: null, detail: `a page of ${out.length} members${page.next ? ', and a next page' : ''}`, path: null, fault: null, pending: null, fnHash: echo, foreignDetail: null, resolved: null, shadows: null, error: null, mesh: null, name: null, page };
 }
 
 function slicePage(status: number, o: JsonValue, numbers: Map<string, string>, sources: Sources, request: SliceRequest): SlicePageResult {
