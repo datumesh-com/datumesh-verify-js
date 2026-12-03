@@ -12,7 +12,7 @@ import { has, isObject, memberPath, newObject, sortedKeys, toJson, type JsonObje
 import { jcsBytes, jcsText } from './jcs.js';
 import { sha256Hex } from './hash.js';
 import { checkKeyNormalisation, isKeyRule } from './normalisation.js';
-import { LIMITS, URL_RE, checkArgName, checkDate, checkDnsName, checkFunctionName, checkHex, checkInstant, checkName, checkNamespace, checkString, isDate, isInstant, isNumber, isTypeName, isHex, type TypeName } from './lexical.js';
+import { LIMITS, URL_RE, checkArgName, checkDate, checkDnsName, checkFunctionName, checkHex, checkInstant, checkName, checkNamespace, checkString, isDate, isInstant, isNumber, isTypeName, isHex, listedMeshOk, type TypeName } from './lexical.js';
 import { canonUnit, structUnit } from './units.js';
 import { validate } from './validate.js';
 import { isUnrooted } from './licence.js';
@@ -74,8 +74,50 @@ export interface DescribeSource {
 export type DescribeResult =
   | { kind: 'class'; publisher: string | null }
   | { kind: 'object' }
-  | { kind: 'function'; fn: string; fnHash: string; publisher: string | null; tests: DescribeTests | null; source: DescribeSource | null }
+  | { kind: 'function'; fn: string; fnHash: string; publisher: string | null; tests: DescribeTests | null; source: DescribeSource | null; listed: boolean; mesh: string | null; lastSeen: string | null }
   | { kind: 'catalog'; host: string };
+
+/**
+ * Since spec-0.7.1 (16.8, 9.6): the listed checks of a function answer or a find result. `listed` is true for a name
+ * this mesh lists from another mesh (`mesh` is its origin, `lastSeen` the date the listing was last seen); for a
+ * name it holds, `listed` is false and `mesh` and `lastSeen` are null.
+ */
+export interface ListedResult {
+  listed: boolean;
+  mesh: string | null;
+  lastSeen: string | null;
+}
+
+/**
+ * Since spec-0.7.1 (16.8, S2): the members a describe answer of kind class or function, or a find result, defines (any
+ * kind's). A member of such an answer outside this set is ignored; the set is checked by the exact shape of each kind.
+ */
+const DESCRIBE_DEFINED: readonly string[] = ['args', 'call', 'class', 'class_hash', 'descriptor', 'description', 'domains', 'extensions', 'facets', 'fn', 'fn_hash', 'host', 'kind', 'last_seen', 'listed', 'mesh', 'methods', 'object', 'object_id', 'publisher', 'resolved', 'returns', 'rule', 'same_as', 'short_id', 'source', 'tests'];
+
+/** Since spec-0.7.1 (S2): the answer with the members outside DESCRIBE_DEFINED set aside (a class or function answer). */
+function definedMembers(a: JsonObject): JsonObject {
+  const out = newObject();
+  for (const k of sortedKeys(a)) if (DESCRIBE_DEFINED.includes(k)) out[k] = a[k];
+  return out;
+}
+
+/**
+ * Since spec-0.7.1 (16.8, 9.6, S2): the listed checks, on a function answer or a find result of the name `name`. Absent
+ * `listed`, `mesh` and `last_seen` are absent together; present, `listed` is true, and `mesh`, `publisher` and
+ * `last_seen` are all there: `mesh` is the origin of the name's host (or a loopback origin, unrooted), and `last_seen`
+ * a date (3.2). Every failure is E_DESCRIBE.
+ */
+function checkListed(a: JsonObject, name: unknown, path: string): ListedResult {
+  if (!has(a, 'listed')) {
+    if (has(a, 'mesh') || has(a, 'last_seen')) fail('E_DESCRIBE', 'mesh and last_seen are given with listed only', path);
+    return { listed: false, mesh: null, lastSeen: null };
+  }
+  if (a.listed !== true) fail('E_DESCRIBE', 'listed is true when present', memberPath(path, 'listed'));
+  for (const k of ['mesh', 'publisher', 'last_seen']) if (!has(a, k)) fail('E_DESCRIBE', `a listed result carries ${k}`, path);
+  if (!listedMeshOk(a.mesh, name)) fail('E_DESCRIBE', "mesh is the origin of the listed name's host, https://<host>, or a loopback origin for an unrooted host", memberPath(path, 'mesh'));
+  if (typeof a.last_seen !== 'string' || !isDate(a.last_seen)) fail('E_DESCRIBE', 'last_seen is a date, YYYY-MM-DD', memberPath(path, 'last_seen'));
+  return { listed: true, mesh: a.mesh as string, lastSeen: a.last_seen };
+}
 
 /** Since the classes round (16.8, C2, D121): a facet of a catalogue entry, the facets it holds: each key a list of names. */
 const FACETS: readonly string[] = ['domain', 'frequency', 'measure', 'region', 'thing'];
@@ -196,10 +238,11 @@ function checkCatalogAnswer(a: JsonObject, numbers: Map<string, string>): Descri
 
 /**
  * Since the classes round (C2, 9.6): a find result. Its facets, publisher and source are checked as
- * a describe answer's are (E_DESCRIBE); its other members are the mesh's. Throws DatumeshError:
+ * a describe answer's are (E_DESCRIBE); its other members are the mesh's. Since spec-0.7.1 its listed checks
+ * (`listed`, `mesh`, `publisher`, `last_seen`) are checked and returned. Throws DatumeshError:
  * the parse codes for text that is not strict JSON, E_DESCRIBE otherwise.
  */
-export function checkFindResult(result: unknown): void {
+export function checkFindResult(result: unknown): ListedResult {
   const numbers = new Map<string, string>();
   const a = toJson(result as JsonValue, numbers);
   try {
@@ -210,6 +253,8 @@ export function checkFindResult(result: unknown): void {
       checkPublisher(a, a.fn, '$');
     }
     if (has(a, 'source')) checkSource(a.source as JsonValue, '$.source');
+    // Since spec-0.7.1 (9.6, 16.8): a listed result, its listed checks on the name it names.
+    return checkListed(a, a.fn, '$');
   } catch (e) {
     if (e instanceof DatumeshError && e.code !== 'E_DESCRIBE') fail('E_DESCRIBE', e.detail, e.path);
     throw e;
@@ -884,9 +929,11 @@ export function checkDescribe(answer: unknown, classes?: { [name: string]: unkno
   if (classes !== undefined && (classes === null || typeof classes !== 'object')) throw new TypeError('checkDescribe(answer, classes, functions): classes is an object of held class descriptors, or absent');
   if (functions !== undefined && !Array.isArray(functions)) throw new TypeError('checkDescribe(answer, classes, functions): functions is an array');
   const numbers = new Map<string, string>();
-  const a = toJson(answer as JsonValue, numbers); // step 1: parse (6.1)
+  const parsed = toJson(answer as JsonValue, numbers); // step 1: parse (6.1)
   try {
-    if (!isObject(a)) fail('E_DESCRIBE', 'a describe answer is a JSON object', '$');
+    if (!isObject(parsed)) fail('E_DESCRIBE', 'a describe answer is a JSON object', '$');
+    // Since spec-0.7.1 (S2): a class or function answer's members that no describe answer or find result defines are ignored.
+    const a = parsed.kind === 'class' || parsed.kind === 'function' ? definedMembers(parsed) : parsed;
     // A class or object answer is checked against what the caller holds (16.8 step 4), so `classes`
     // is required for it (an empty object when it holds none); a function or catalog answer needs none.
     if (a.kind === 'class') {
@@ -976,10 +1023,11 @@ function checkMethodSignature(fn: JsonObject, desc: JsonObject, e: JsonObject, p
 
 /** Since spec-0.6.0 (16.8): a function answer, checked against the held descriptor of its fn_hash, when held. */
 function checkFunctionAnswer(a: JsonObject, functions: unknown[], numbers: Map<string, string>): DescribeResult {
-  hasExactly(a, ['kind', 'fn', 'fn_hash', 'args', 'returns'], ['description', 'facets', 'publisher', 'source', 'tests'], 'a function answer');
+  hasExactly(a, ['kind', 'fn', 'fn_hash', 'args', 'returns'], ['description', 'facets', 'last_seen', 'listed', 'mesh', 'publisher', 'source', 'tests'], 'a function answer');
   if (typeof a.fn !== 'string') fail('E_DESCRIBE', 'fn is a function name', '$.fn');
   checkFunctionName(a.fn, '$.fn');
   const publisher = checkPublisher(a, a.fn, '$');
+  const listed = checkListed(a, a.fn, '$'); // Since spec-0.7.1 (16.8, S2)
   if (has(a, 'facets')) checkFacets(a.facets as JsonValue, '$.facets');
   if (!isLowerHex64(a.fn_hash)) fail('E_DESCRIBE', 'fn_hash is 64 lowercase hex digits', '$.fn_hash');
   if (!isObject(a.args)) fail('E_DESCRIBE', 'args is an object', '$.args');
@@ -993,7 +1041,7 @@ function checkFunctionAnswer(a: JsonObject, functions: unknown[], numbers: Map<s
     if (jcsOf(a.args as JsonObject) !== jcsOf(sig.args as JsonObject)) fail('E_DESCRIBE', "args are the function's arguments, all of them", '$.args');
     if (jcsOf(a.returns as JsonValue) !== jcsOf(sig.returns as JsonValue)) fail('E_DESCRIBE', "returns is the function's return", '$.returns');
   }
-  return { kind: 'function', fn: a.fn as string, fnHash: a.fn_hash as string, publisher, tests, source };
+  return { kind: 'function', fn: a.fn as string, fnHash: a.fn_hash as string, publisher, tests, source, ...listed };
 }
 
 function checkClassAnswer(a: JsonObject, functions: unknown[], numbers: Map<string, string>): string | null {
