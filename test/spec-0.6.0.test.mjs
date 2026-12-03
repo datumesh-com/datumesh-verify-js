@@ -633,7 +633,12 @@ test('function answer shape: exactly kind, fn, fn_hash, args, returns (+ descrip
     return codeOf(() => checkDescribe(JSON.stringify(a), v.classes, undefined));
   };
   assert.equal(code(() => {}), 'OK');
-  assert.equal(code((a) => (a.extra = 1)), 'E_DESCRIBE');
+  // spec-0.7.1 (16.8, D127): a member no describe answer or find result defines is ignored in a function answer; one
+  // that another kind defines is still refused.
+  assert.equal(code((a) => (a.extra = 1)), 'OK');
+  assert.equal(code((a) => (a.class_hash = 'ab'.repeat(32))), 'E_DESCRIBE');
+  assert.equal(code((a) => (a.methods = {})), 'E_DESCRIBE');
+  assert.equal(code((a) => (a.object = {})), 'E_DESCRIBE');
   for (const k of ['kind', 'fn', 'fn_hash', 'args', 'returns']) assert.equal(code((a) => delete a[k]), 'E_DESCRIBE', k);
   assert.equal(code((a) => delete a.description), 'OK');
   assert.equal(code((a) => delete a.tests), 'OK');

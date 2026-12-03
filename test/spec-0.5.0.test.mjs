@@ -50,7 +50,9 @@ const isNew060 = (v) => /^(spec-0\.6\.[012]|spec-0\.7\.[01]|classes-round)/.test
 /** Probes: the reference tool's verdict for each (item, vector); `success` means accepted. */
 const probes = gunzipSync(readFileSync(join(root, 'test', 'fixtures', 'oracle-probes-0.5.0.jsonl.gz'))).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
 // Probes whose 0.5.0 reference verdict a later spec changed: K5 (the classes round) names an inherited method by its defining class.
-const SUPERSEDED = { 'invalid/c624': 'success' };
+// spec-0.7.1 (16.8, D127): invalid/c599, a class answer with an unknown member, is ignored there now (the reference at
+// 0edfd28 accepts it).
+const SUPERSEDED = { 'invalid/c624': 'success', 'invalid/c599': 'success' };
 async function agreesOnProbes(item) {
   const mine = probes.filter((p) => p.vector.item === item);
   assert.ok(mine.length > 0);
@@ -395,7 +397,7 @@ test('item 3: E_SHORT_ID_AMBIGUOUS in bad_request only (16.8)', () => {
 
 test('item 3: the define and write codes appear in no read envelope; an error envelope carries no define, class or describe code', () => {
   const v = byId['envelope/error-500'];
-  const NOT = ['E_ENVELOPE', 'E_JOB_UNKNOWN', 'E_SLICE_AT_CELL', 'E_NAME_UNBOUND', 'E_FOREIGN_UNAVAILABLE', 'E_UNROOTED_INPUT', 'E_NAMESPACE_SUSPENDED', 'E_CLASS_MEMBER', 'E_CLASS_PARENT', 'E_CLASS_INHERIT', 'E_CLASS_OVERRIDE', 'E_CLASS_FINAL', 'E_CLASS_METHOD', 'E_CLASS_INTERFACE', 'E_CLASS_OWNER', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS', 'E_DESCRIBE', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION'];
+  const NOT = ['E_ENVELOPE', 'E_JOB_UNKNOWN', 'E_SLICE_AT_CELL', 'E_NAME_UNBOUND', 'E_FOREIGN_UNAVAILABLE', 'E_UNROOTED_INPUT', 'E_NAMESPACE_SUSPENDED', 'E_CLASS_MEMBER', 'E_CLASS_PARENT', 'E_CLASS_INHERIT', 'E_CLASS_OVERRIDE', 'E_CLASS_FINAL', 'E_CLASS_METHOD', 'E_CLASS_INTERFACE', 'E_CLASS_OWNER', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS', 'E_DESCRIBE', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION', 'E_LISTED_ELSEWHERE', 'E_KEY_NOT_HELD']; // spec-0.7.1 (5.5): a not_covered code and a convenience-route code; E_FILES_DOC is allowed
   for (const c of ERROR_CODES) assert.equal(check(v, { outcome: 'error', error: c }, 503).code, NOT.includes(c) ? 'E_ENVELOPE' : 'OK', c);
   for (const outcome of ['error', 'bad_request', 'unlicensed', 'payment_required']) for (const c of ['E_UNROOTED_INPUT']) assert.notEqual(check(v, { outcome, error: c }, { error: 500, bad_request: 400, unlicensed: 403, payment_required: 402 }[outcome]).code, 'OK', `${outcome} ${c}`);
   // bad_request carries the parse codes, E_CANON_HEX, E_SLICE_AT_CELL and (since spec-0.5.0) the key codes and E_SHORT_ID_AMBIGUOUS (c8896ad: RS-b, PY-1).
@@ -875,7 +877,11 @@ test('item 8: a class answer: exactly kind, class, class_hash, descriptor, metho
   };
   assert.equal(edit(() => {}), 'OK');
   for (const k of ['kind', 'class', 'class_hash', 'descriptor', 'methods']) assert.equal(edit((b) => delete b[k]), 'E_DESCRIBE', k);
-  assert.equal(edit((b) => (b.x = 1)), 'E_DESCRIBE');
+  // spec-0.7.1 (16.8, D127): a member no describe answer or find result defines is ignored in a class answer; one that
+  // another kind defines (a function answer's fn_hash, an object answer's call) is still refused.
+  assert.equal(edit((b) => (b.x = 1)), 'OK');
+  assert.equal(edit((b) => (b.fn_hash = 'ab'.repeat(32))), 'E_DESCRIBE');
+  assert.equal(edit((b) => (b.call = 'x')), 'E_DESCRIBE');
   assert.equal(edit((b) => (b.kind = 'Class')), 'E_DESCRIBE');
   assert.equal(edit((b) => (b.kind = 'object')), 'E_DESCRIBE');
   assert.equal(edit((b) => (b.class_hash = 'ab'.repeat(32))), 'E_DESCRIBE');
@@ -1012,8 +1018,8 @@ test('item 9: probes agree with the reference tool', async () => {
 // Item 10: the runner
 // ------------------------------------------------------------------------------------------
 
-test('item 10: the runner runs the new kinds and skips the same five', async () => {
-  assert.deepEqual([...SKIPPED_KINDS].sort(), ['call', 'decimal', 'excel', 'formula', 'formula-eval']);
+test('item 10: the runner runs the new kinds and skips the same five (and, since spec-0.7.1, the files-host kinds and key-not-held)', async () => {
+  assert.deepEqual([...SKIPPED_KINDS].sort(), ['asof-pick', 'call', 'catalog', 'decimal', 'excel', 'files', 'files-bindings', 'files-members', 'files-versions', 'formula', 'formula-eval', 'key-not-held']); // spec-0.7.1 (S7, S8): checked by tools/files.py
   for (const k of ['class', 'normalisation', 'key', 'describe', 'define', 'envelope', 'mesh', 'function', 'licence', 'entitlement']) assert.equal(SKIPPED_KINDS.includes(k), false, k);
   assert.deepEqual(OUTPUTS.class, ['flattened', 'class_hash']);
   assert.deepEqual(OUTPUTS.key, ['decoded', 'object', 'object_id', 'class_hash']); // c8896ad: the last three for a vector given class_hash (class_hash echoed, the reference's output form)
