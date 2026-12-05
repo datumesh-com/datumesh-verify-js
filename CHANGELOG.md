@@ -3,9 +3,9 @@
 Releases of `@datumesh/verify`. Earlier releases are described in the commit log and, for the
 specification side, in SPEC.md section 14.
 
-## 0.7.1 (unreleased)
+## 0.7.1 — spec-0.7.1
 
-Conforms to the Datumesh specification revision `spec-0.7.1` (datumesh-spec branch `spec-0.7.1` at commit `0edfd28`, not yet released). The vector set is 2300 vectors: the 1388 this library runs, and the 912 that are skipped: the 792 formula-evaluator vectors as before, the 104 vectors of a host of plain files (`files`, `files-bindings`, `files-versions`, `files-members`, `catalog`, `asof-pick`) and the 14 `key-not-held` vectors. The files kinds and `key-not-held` are checked by the reference tool (`tools/files.py`), not by a verifier library (contract S7, S8). `SKIP_REASONS` gives the reason for each skipped kind.
+Conforms to the Datumesh specification revision `spec-0.7.1` (released 2026-12-05, tag `spec-0.7.1` on commit `cb8fd73`; vectors unchanged from `0edfd28`). The vector set is 2300 vectors: the 1388 this library runs, and the 912 that are skipped: the 792 formula-evaluator vectors as before, the 104 vectors of a host of plain files (`files`, `files-bindings`, `files-versions`, `files-members`, `catalog`, `asof-pick`) and the 14 `key-not-held` vectors. The files kinds and `key-not-held` are checked by the reference tool (`tools/files.py`), not by a verifier library (contract S7, S8). `SKIP_REASONS` gives the reason for each skipped kind.
 
 **Compatibility.** A mesh that lists a name from another mesh answers `not_covered` with `E_LISTED_ELSEWHERE`, `mesh` and `name`, and a describe answer or find result of a listed name carries `listed`, `mesh`, `publisher` and `last_seen`. A client on @datumesh/verify < 0.7.1 refuses those (`E_ENVELOPE`, `E_DESCRIBE`). A class or function answer or a find result may now carry members that no describe answer defines: they are ignored, as before.
 
