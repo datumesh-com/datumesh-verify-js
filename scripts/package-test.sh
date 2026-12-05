@@ -13,12 +13,13 @@ IMAGES="${IMAGES:-node:18-slim}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# The package records spec-0.7.1; the spec submodule must be that revision: the release commit
-# cb8fd73622aaa5229bfb9a5bf2fc52ae973f87a9 (tag spec-0.7.1, 2026-12-05; CI checkouts do not fetch the submodule's tags).
+# The package records spec-0.7.1; the spec submodule must be its content at the spec-0.7.2 release commit
+# 72593eaa03b1372905e8e46744c6c7a184a37ffd (tag spec-0.7.2, 2026-12-05: 9.10 provisional, D134; nothing else changes;
+# CI checkouts do not fetch the submodule's tags).
 SPEC_HEAD="$(git -C spec rev-parse HEAD)"
 case "$SPEC_HEAD" in
-  cb8fd73622aaa5229bfb9a5bf2fc52ae973f87a9) echo "== spec submodule at $SPEC_HEAD (spec-0.7.1)" ;;
-  *) echo "spec submodule at $SPEC_HEAD, not spec-0.7.1 (cb8fd73622aaa5229bfb9a5bf2fc52ae973f87a9)"; exit 1 ;;
+  72593eaa03b1372905e8e46744c6c7a184a37ffd) echo "== spec submodule at $SPEC_HEAD (spec-0.7.2, with spec-0.7.1's content)" ;;
+  *) echo "spec submodule at $SPEC_HEAD, not spec-0.7.2 (72593eaa03b1372905e8e46744c6c7a184a37ffd)"; exit 1 ;;
 esac
 grep -q '"spec": "spec-0.7.1"' package.json
 
