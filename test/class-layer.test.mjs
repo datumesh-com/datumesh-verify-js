@@ -522,3 +522,41 @@ test("a key of another class is the mesh's to refuse, not step 7.4's (READING TO
   const res = classTyped(['books.example.org/invoice'], 'books.example.org/credit_note(no:"A1")');
   assert.deepEqual([res.ok, res.level], [true, 'recomputed']);
 });
+
+// ------------------------------------------------------------------------------------------
+// Receipts of figures worked out by a subclass's method with super in it (16.3): step 7 of 10.1 compares the
+// evaluator's figure and checks the inputs' receipts; the verifier evaluates no formula.
+// ------------------------------------------------------------------------------------------
+
+const superVerify = (id) => {
+  const v = fixture(id);
+  return [v, verify(v.input, receiptKeys(lib, v), recomputeOf(v), null)];
+};
+
+test("S/balance of day 5 (250, a method with super) is recomputed; so is the parent's text as S sees it (240)", () => {
+  const [a, ra] = superVerify('receipt/layer-super-computed');
+  assert.deepEqual([ra.ok, ra.code, ra.level], [true, 'OK', 'recomputed']);
+  assert.equal(JSON.parse(a.input).value, '250');
+  assert.equal(JSON.parse(a.input).inputs.length, 1); // S/super_balance, by its receipt
+  assert.equal(ra.hash, a.sha256);
+  const [b, rb] = superVerify('receipt/layer-super-copy-computed');
+  assert.deepEqual([rb.ok, rb.code, rb.level], [true, 'OK', 'recomputed']);
+  assert.equal(JSON.parse(b.input).value, '240');
+  assert.equal(JSON.parse(b.input).cell.fn, 'super_balance');
+  assert.deepEqual(JSON.parse(a.input).inputs, [lib.receiptHash(b.input)]);
+});
+
+test('the value signed again with 260 is refused at recomputation, and verifies as signed without it', () => {
+  const [v, r] = superVerify('invalid/receipt-layer-super-value-mismatch');
+  assert.equal(v.error, 'E_VALUE_MISMATCH');
+  assert.deepEqual([r.ok, r.code], [false, 'E_VALUE_MISMATCH']);
+  const plain = verify(v.input, receiptKeys(lib, v), null, null);
+  assert.deepEqual([plain.ok, plain.level], [true, 'signed']);
+});
+
+test('the runner gives the super vectors their expected outputs', async () => {
+  for (const id of ['receipt/layer-super-computed', 'receipt/layer-super-copy-computed', 'invalid/receipt-layer-super-value-mismatch']) {
+    const v = fixture(id);
+    assert.deepEqual(runnerModule.compare(v, await run(v)), [], id);
+  }
+});
