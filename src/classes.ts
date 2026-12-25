@@ -28,7 +28,10 @@ export { KEY_NORMALISATIONS, checkKeyNormalisation, type KeyNormalisation } from
 /** The environment a class is defined in (the `env` of a `class` vector, SPEC 11). */
 export interface ClassEnv {
   /** The namespace of the definer: a namespace defines classes under itself only (E_CLASS_OWNER). */
-  definer: string;
+  definer?: string;
+  /** Names of the `super_` methods the caller made for this class (16.3, the class layer, provisional); any other method
+   * of the class as written whose name begins with `super_` is E_CLASS_MEMBER. */
+  generated?: string[];
   /** Function descriptors known to define (JSON text, bytes or parsed), found by their hash. */
   functions: unknown[];
   /** Flattened class descriptors known to define (parents and interfaces), found by class hash. */
@@ -363,9 +366,12 @@ function structClass(d: JsonValue): JsonObject {
   if (has(o, 'implements')) structStringArray(o.implements, '$.implements', true);
   if (has(o, 'lookup') && typeof o.lookup !== 'string') fail('E_SCHEMA', 'lookup is a method name', '$.lookup');
   if (has(o, 'extent')) {
-    const e = structObject(o.extent, '$.extent', [], ['exists', 'keys']);
+    const e = structObject(o.extent, '$.extent', [], ['exists', 'keys', 'from']);
     if (sortedKeys(e).length === 0) fail('E_SCHEMA', 'an optional member is absent rather than empty', '$.extent');
-    for (const k of sortedKeys(e)) if (typeof e[k] !== 'string') fail('E_SCHEMA', 'an extent function is a hash', memberPath('$.extent', k));
+    for (const k of sortedKeys(e)) {
+      if (k === 'from') structStringArray(e[k], '$.extent.from', true); // the class layer (16.1, provisional)
+      else if (typeof e[k] !== 'string') fail('E_SCHEMA', 'an extent function is a hash', memberPath('$.extent', k));
+    }
   }
   return o;
 }
@@ -452,7 +458,16 @@ function checkClassMembers(o: JsonObject): void {
   if (has(o, 'lookup') && !has(methods, o.lookup as string)) fail('E_CLASS_MEMBER', 'lookup names a method of the class', '$.lookup');
   if (has(o, 'extent')) {
     const e = o.extent as JsonObject;
-    for (const k of sortedKeys(e)) checkHex(e[k] as string, 64, memberPath('$.extent', k));
+    for (const k of sortedKeys(e)) if (k !== 'from') checkHex(e[k] as string, 64, memberPath('$.extent', k));
+    if (has(e, 'from')) {
+      // The class layer (16.1, provisional): names of the class's methods, ascending and unique.
+      const from = e.from as string[];
+      for (const m of from) checkName(m, '$.extent.from');
+      if (!from.every((x, i) => i === 0 || from[i - 1] < x)) fail('E_CANON_SET', 'extent.from is ascending and unique', '$.extent.from');
+      if (has(e, 'keys')) fail('E_CLASS_MEMBER', 'from and keys are two lists of the same objects', '$.extent.from');
+      // A class with a parent may name an inherited method, which its own source does not have: define looks at the flattened ones.
+      if (!has(o, 'parent')) for (const m of from) if (!has(methods, m)) fail('E_CLASS_MEMBER', `from names a method of the class: ${m}`, '$.extent.from');
+    }
   }
   if (has(o, 'implements')) {
     const impl = o.implements as string[];
@@ -570,6 +585,9 @@ function returnsKeyOf(fn: JsonObject, classes: JsonValue | null): boolean {
   return same(r.classes, classes);
 }
 
+/** The prefix of the method names reserved for the methods define makes for `super` (16.3, the class layer). */
+const RESERVED_PREFIX = 'super_';
+
 /**
  * Define a class (16.2): check `descriptor` (the author's JSON text, bytes or parsed object) under
  * the class `name`, flatten it onto its parent from `env.classes`, check methods against
@@ -578,15 +596,19 @@ function returnsKeyOf(fn: JsonObject, classes: JsonValue | null): boolean {
  */
 export function defineClass(descriptor: unknown, name: string, env: ClassEnv): ClassDefinition {
   if (typeof name !== 'string') throw new TypeError('defineClass(descriptor, name, env): name is a string');
-  if (!env || typeof env !== 'object' || typeof env.definer !== 'string' || !Array.isArray(env.functions) || !Array.isArray(env.classes)) {
-    throw new TypeError('defineClass(descriptor, name, env): env is {definer, functions, classes}');
+  if (!env || typeof env !== 'object' || (env.definer !== undefined && typeof env.definer !== 'string') || !Array.isArray(env.functions) || !Array.isArray(env.classes)) {
+    throw new TypeError('defineClass(descriptor, name, env): env is {definer?, functions, classes, generated?}');
   }
   const written = toJson(descriptor);
   // 1. The name (2.3), then the owner (E_CLASS_OWNER: the definer's namespace is the class's).
   checkFunctionName(name, '$name');
-  if (!name.startsWith(`${env.definer}/`)) fail('E_CLASS_OWNER', `${env.definer} defines classes under itself only, not ${name}`, '$name');
+  if (env.definer !== undefined && !name.startsWith(`${env.definer}/`)) fail('E_CLASS_OWNER', `${env.definer} defines classes under itself only, not ${name}`, '$name');
   // 2. The descriptor as written (16.1).
   const own = checkClassDescriptor(written);
+  const made = new Set(env.generated ?? []);
+  for (const m of sortedKeys(own.methods as JsonObject)) {
+    if (m.startsWith(RESERVED_PREFIX) && !made.has(m)) fail('E_CLASS_MEMBER', `${m}: names beginning with super_ are reserved for the methods define makes (16.3)`, memberPath('$.methods', m));
+  }
   const fns = indexFunctions(env.functions);
   const classes = indexClasses(env.classes);
   // 3. The parent: known, no key redeclared; flatten.
@@ -635,7 +657,15 @@ export function defineClass(descriptor: unknown, name: string, env: ClassEnv): C
   // 7. Extent: functions taking exactly the class keys and returning a boolean.
   if (has(flat, 'extent')) {
     const e = flat.extent as JsonObject;
+    for (const m of (e.from as string[] | undefined) ?? []) {
+      // The class layer (16.1): the methods its list is made from are stored, take exactly the class keys, and are no lookup.
+      const fn = fns.get(methods[m] as string);
+      if (!fn || (has(flat, 'lookup') && flat.lookup === m)) fail('E_CLASS_MEMBER', `extent.from: ${m} is a method of the class that is not the lookup`, '$.extent.from');
+      if ((fn.code as JsonObject).lang !== 'stored') fail('E_CLASS_MEMBER', `extent.from: ${m} is not a stored method`, '$.extent.from');
+      takesKeys(fn, flat, (flat.order as string[]).length, true, `extent.from ${m}`, true, 'E_CLASS_MEMBER');
+    }
     for (const k of sortedKeys(e)) {
+      if (k === 'from') continue;
       const fn = fns.get(e[k] as string);
       if (!fn) fail('E_CLASS_MEMBER', `no function descriptor for extent.${k}`, `$.extent.${k}`);
       takesKeys(fn, flat, (flat.order as string[]).length, true, `extent.${k}`, false, 'E_CLASS_MEMBER');
@@ -673,7 +703,9 @@ function flatten(own: JsonObject, parent: JsonObject): JsonObject {
   out.steward = own.steward;
   out.keys = { ...(parent.keys as JsonObject), ...(own.keys as JsonObject) } as JsonValue;
   out.order = [...(parent.order as string[]), ...(own.order as string[])];
-  out.methods = { ...(parent.methods as JsonObject), ...(own.methods as JsonObject) } as JsonValue;
+  // The parent's `super_` methods stay the parent's (16.3, the class layer): each class makes its own.
+  const inherited = Object.fromEntries(Object.entries(parent.methods as JsonObject).filter(([m]) => !m.startsWith(RESERVED_PREFIX)));
+  out.methods = { ...inherited, ...(own.methods as JsonObject) } as JsonValue;
   const impl = [...new Set([...((parent.implements as string[] | undefined) ?? []), ...((own.implements as string[] | undefined) ?? [])])].sort();
   if (impl.length > 0) out.implements = impl;
   for (const k of ['parent', 'final', 'open', 'maps', 'inverse', 'lookup', 'extent']) if (has(own, k)) out[k] = own[k];

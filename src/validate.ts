@@ -101,7 +101,7 @@ export function structSignature(v: JsonValue, path: string): void {
   for (const k of sortedKeys(args)) {
     const p = memberPath(argsPath, k);
     const d = expectObject(args[k], p);
-    members(d, ['type', 'valid'], ['extent', 'unit', 'classes', 'default', 'key_normalisation'], p);
+    members(d, ['type', 'valid'], ['extent', 'unit', 'classes', 'default', 'key_normalisation', 'view'], p);
     if (has(d, 'extent')) structExtent(d.extent, memberPath(p, 'extent'));
     // SPEC 7 (since spec-0.5.0): classes, default and key_normalisation are structure, checked here
     // before any canonical-form rule.
@@ -111,6 +111,8 @@ export function structSignature(v: JsonValue, path: string): void {
     if (has(d, 'key_normalisation') && !isKeyRule(d.key_normalisation, false)) {
       fail('E_SCHEMA', 'key_normalisation is one of the rules of 16.4 other than none (absent means none)', memberPath(p, 'key_normalisation'));
     }
+    // The class layer (7, provisional): `view` is true or absent.
+    if (has(d, 'view') && d.view !== true) fail('E_SCHEMA', 'view is true or absent', memberPath(p, 'view'));
     expectString(d, 'type', p);
     if (has(d, 'unit')) structUnit(d.unit, memberPath(p, 'unit'));
     if (typeof d.valid !== 'boolean') fail('E_SCHEMA', 'valid must be a boolean', memberPath(p, 'valid'));

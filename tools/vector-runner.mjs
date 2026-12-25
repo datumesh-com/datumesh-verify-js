@@ -60,15 +60,18 @@ const FORMULA_KINDS = ['formula', 'formula-eval', 'excel', 'decimal', 'call'];
 /** Since spec-0.7.1 (S7): the kinds of a host of plain files (9.10). */
 export const FILES_KINDS = ['files', 'files-bindings', 'files-versions', 'files-members', 'catalog', 'asof-pick'];
 const CONVENIENCE_KINDS = ['key-not-held'];
-export const SKIPPED_KINDS = [...FORMULA_KINDS, ...FILES_KINDS, ...CONVENIENCE_KINDS];
+/** The class layer (16.3, provisional): a subclass whose methods are formulas, rebuilt for the class; tools/subclass.py of the spec checks it. */
+const CLASS_LAYER_KINDS = ['subclass'];
+export const SKIPPED_KINDS = [...FORMULA_KINDS, ...FILES_KINDS, ...CONVENIENCE_KINDS, ...CLASS_LAYER_KINDS];
 
 const FORMULA_REASON = 'a formula-evaluator kind (SPEC 10.1, 11): evaluation comes from the resolver, not from a verifier library';
 const FILES_REASON = 'a kind of a host of plain files (9.10, contract S7): checked by tools/files.py, not by a verifier library (F2.6)';
+const CLASS_LAYER_REASON = 'a subclass with formula methods (16.3, the class layer): checked by tools/subclass.py of the spec; a verifier library evaluates no formula';
 const CONVENIENCE_REASON = 'a convenience route of the reference mesh (5.6, contract S8): carried by no protocol envelope; checked by tools/files.py';
 
 /** Since spec-0.7.1: the reason each skipped kind is skipped (SPEC 11): a non-empty string per kind of SKIPPED_KINDS. */
 export const SKIP_REASONS = Object.fromEntries(
-  SKIPPED_KINDS.map((k) => [k, FORMULA_KINDS.includes(k) ? FORMULA_REASON : FILES_KINDS.includes(k) ? FILES_REASON : CONVENIENCE_REASON]),
+  SKIPPED_KINDS.map((k) => [k, FORMULA_KINDS.includes(k) ? FORMULA_REASON : FILES_KINDS.includes(k) ? FILES_REASON : CLASS_LAYER_KINDS.includes(k) ? CLASS_LAYER_REASON : CONVENIENCE_REASON]),
 );
 
 const canonicalJson = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));

@@ -289,6 +289,8 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const JOB_RE = /^[0-9a-f]{32,64}$/;
 const HTTP_URL_RE = /^http:\/\/[!-~]+$/;
 const MAX_SECONDS = 9007199254740991;
+/** The code of a slice endpoint's `bad_request` for a slice of a computed function whose cells cannot be listed (5.6, the class layer, provisional): a formula code (15.11), so not in ERROR_CODES. */
+const UNBOUNDED = 'E_FORMULA_UNBOUNDED';
 
 class Bad extends Error {
   constructor(
@@ -322,6 +324,28 @@ function seconds(v: JsonValue, text: string | undefined, name: string, path: str
   if (typeof v !== 'number') bad(why, path);
   if (text !== undefined ? !/^(0|[1-9][0-9]*)$/.test(text) : !Number.isSafeInteger(v) || Object.is(v, -0)) bad(why, path);
   if (v < 0 || v > MAX_SECONDS) bad(why, path);
+}
+
+/**
+ * A page's `omitted` (5.6, the class layer, provisional): exactly `count` and `reasons`; each reason a code of 10.2, a fault
+ * or an outcome that carries no receipt, counted at least 1; `count` the sum of the reasons, at least 1.
+ */
+function omitted(v: JsonValue, numbers: Map<string, string>, path: string): void {
+  if (!isObject(v) || sortedKeys(v).join() !== 'count,reasons' || !isObject(v.reasons)) bad('omitted has exactly count and reasons, an object', path);
+  const whole = (x: JsonValue, p: string): number => {
+    const text = numbers.get(p);
+    if (typeof x !== 'number' || (text !== undefined ? !/^(0|[1-9][0-9]*)$/.test(text) : !Number.isSafeInteger(x) || Object.is(x, -0))) bad('a whole number of at least 1, written without sign, fraction or exponent', p);
+    if (x < 1 || x > MAX_SECONDS) bad(`from 1 to ${MAX_SECONDS}`, p);
+    return x;
+  };
+  let total = 0;
+  const rp = memberPath(path, 'reasons');
+  for (const k of sortedKeys(v.reasons)) {
+    const known = (ERROR_CODES as readonly string[]).includes(k) || (FAULTS as readonly string[]).includes(k) || (Object.prototype.hasOwnProperty.call(MEMBERS, k) && !['ok', 'stale', 'scenario'].includes(k));
+    if (!known) bad(`${JSON.stringify(k)} is not a code or an outcome a cell left out can have`, rp);
+    total += whole(v.reasons[k], memberPath(rp, k));
+  }
+  if (whole(v.count, memberPath(path, 'count')) !== total) bad('count is the sum of the reasons', memberPath(path, 'count'));
 }
 
 function quote(v: JsonValue, path: string): void {
@@ -1001,7 +1025,7 @@ function urlProblem(u: string, mesh: string | undefined): string | null {
 function checkPage(status: number, o: JsonObject, numbers: Map<string, string>, sources: Sources, request: SliceRequest): SlicePageResult {
   const fail = (detail: string, path: string) => asPage(failed('E_ENVELOPE', detail, path));
   // 1. The page's members and their rules.
-  const allowed = ['fn_hash', 'members', 'next', 'outcome', 'slice'];
+  const allowed = ['fn_hash', 'members', 'next', 'omitted', 'outcome', 'slice'];
   for (const k of ['members', 'slice']) if (!has(o, k)) return fail(`a page has ${k}`, '$');
   for (const k of sortedKeys(o)) if (!allowed.includes(k)) return fail(`member ${JSON.stringify(k)} is not allowed in a page`, memberPath('$', k));
   if (!Array.isArray(o.members)) return fail('members is an array of envelopes', '$.members');
@@ -1017,6 +1041,14 @@ function checkPage(status: number, o: JsonObject, numbers: Map<string, string>, 
     }
   }
   if (has(o, 'fn_hash') && (typeof o.fn_hash !== 'string' || !HEX64.test(o.fn_hash))) return fail('fn_hash is a function hash: 64 lowercase hex digits', '$.fn_hash');
+  if (has(o, 'omitted')) {
+    try {
+      omitted(o.omitted, numbers, '$.omitted');
+    } catch (e) {
+      if (e instanceof Bad) return fail(e.detail, e.path);
+      throw e;
+    }
+  }
   if (!isObject(o.slice)) return fail('slice is a slice object', '$.slice');
   if (status !== 200) return fail(`status ${status} does not match outcome ok`, '$.outcome');
   // 2. The slice requested, the pin's echo, next on the host asked.
@@ -1084,8 +1116,28 @@ function checkPage(status: number, o: JsonObject, numbers: Map<string, string>, 
   return { ok: true, kind: null, code: 'OK', outcome: 'ok', trust: null, receiptHash: null, scenario: null, cycle: null, detail: `a page of ${out.length} members${page.next ? ', and a next page' : ''}`, path: null, fault: null, pending: null, fnHash: echo, foreignDetail: null, resolved: null, shadows: null, error: null, mesh: null, name: null, page };
 }
 
+/** The slice endpoint's `bad_request` with E_FORMULA_UNBOUNDED (5.6, the class layer, provisional): `error`, an optional `detail` (a string of at most 1024 bytes, 3.5) and an optional `fn_hash`. */
+function unboundedSlice(status: number, o: JsonObject): SlicePageResult {
+  const fail = (detail: string, path: string) => asPage(failed('E_ENVELOPE', detail, path));
+  for (const k of sortedKeys(o)) if (!['outcome', 'error', 'detail', 'fn_hash'].includes(k)) return fail(`member ${JSON.stringify(k)} is not allowed with outcome bad_request`, memberPath('$', k));
+  if (status !== 400) return fail(`status ${status} does not match outcome bad_request`, '$.outcome');
+  if (has(o, 'fn_hash') && (typeof o.fn_hash !== 'string' || !HEX64.test(o.fn_hash))) return fail('fn_hash is a function hash: 64 lowercase hex digits', '$.fn_hash');
+  if (has(o, 'detail')) {
+    try {
+      if (typeof o.detail !== 'string') bad('detail is a string', '$.detail');
+      checkString(o.detail as string, '$.detail');
+    } catch (e) {
+      if (e instanceof Bad) return fail(e.detail, e.path);
+      if (e instanceof DatumeshError) return fail(`detail is a string under the rules of SPEC 3.5 (${e.code})`, '$.detail');
+      throw e;
+    }
+  }
+  return asPage({ ok: true, kind: null, code: 'OK', outcome: 'bad_request', trust: null, receiptHash: null, scenario: null, detail: `outcome bad_request, ${UNBOUNDED}`, path: null, fault: null, pending: null, fnHash: has(o, 'fn_hash') ? (o.fn_hash as string) : null, foreignDetail: null, resolved: null, shadows: null, error: UNBOUNDED as ErrorCode, cycle: null, mesh: null, name: null });
+}
+
 function slicePage(status: number, o: JsonValue, numbers: Map<string, string>, sources: Sources, request: SliceRequest): SlicePageResult {
   if (isObject(o) && o.outcome === 'ok') return checkPage(status, o, numbers, sources, request);
+  if (isObject(o) && o.outcome === 'bad_request' && o.error === UNBOUNDED) return unboundedSlice(status, o);
   if (isObject(o) && (o.outcome === 'stale' || o.outcome === 'pending')) return asPage(failed('E_ENVELOPE', `${String(o.outcome)} is not an answer of the slice endpoint`, '$.outcome'));
   // Any other outcome keeps its meaning and members (a name unbound is not_covered with
   // E_NAME_UNBOUND); there is no cell to bind, and no job.
