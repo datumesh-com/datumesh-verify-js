@@ -326,18 +326,18 @@ export function canonSignature(sig: JsonObject, path: string): void {
       if (!has(d, 'unit')) fail('E_CANON_UNIT', 'a number argument declares its unit', p);
       canonUnit(d.unit, args, memberPath(p, 'unit'));
     } else if (has(d, 'unit')) {
-      fail('E_CANON_UNIT', 'only number arguments have a unit', memberPath(p, 'unit'));
+      fail('E_CANON_UNIT', 'only number arguments have a unit (an integer, year or month takes none)', memberPath(p, 'unit'));
     }
     if (d.valid === true && !VALID_TIME_TYPES.includes(d.type)) {
-      fail('E_CANON_TYPE', 'a valid-time argument must be a date, instant or string', p);
+      fail('E_CANON_TYPE', 'a valid-time argument must be a date, instant, string, year or month', p);
     }
     // SPEC 7 (since spec-0.5.0): then classes, default, key_normalisation.
     if (has(d, 'classes')) {
       if (d.type !== 'string') fail('E_CANON_TYPE', 'classes is for string arguments', memberPath(p, 'classes'));
       canonClasses(d.classes as string[], memberPath(p, 'classes'));
     }
-    if (d.default === 'asof' && !((d.type === 'date' || d.type === 'instant') && d.valid === true)) {
-      fail('E_CANON_TYPE', 'the asof default is for a valid-time date or instant argument', memberPath(p, 'default'));
+    if (d.default === 'asof' && !((d.type === 'date' || d.type === 'instant' || d.type === 'year' || d.type === 'month') && d.valid === true)) {
+      fail('E_CANON_TYPE', 'the asof default is for a valid-time date, instant, year or month argument', memberPath(p, 'default'));
     }
     if (has(d, 'key_normalisation') && (d.type !== 'string' || has(d, 'classes'))) {
       fail('E_CANON_TYPE', 'key_normalisation is for a string argument without classes', memberPath(p, 'key_normalisation'));
@@ -384,11 +384,11 @@ function canonExtent(type: TypeName, ext: JsonValue, path: string): void {
   if (type === 'boolean' || type === 'blob') fail('E_CANON_TYPE', `a ${type} argument has no extent`, path);
   if (!Array.isArray(ext)) {
     const r = ext as JsonObject;
-    if (type !== 'date' && type !== 'number') fail('E_CANON_TYPE', 'an extent range is for date and number arguments', path);
+    if (!['date', 'number', 'integer', 'year', 'month'].includes(type)) fail('E_CANON_TYPE', 'an extent range is for date, number, integer, year and month arguments', path);
     for (const k of ['hi', 'lo']) {
       const v = r[k] as string;
       const p = memberPath(path, k);
-      if (type === 'date') checkTypedValue('date', v, p);
+      if (type !== 'number') checkTypedValue(type, v, p);
       else {
         checkNumber(v, p);
         if (v.includes('.')) fail('E_CANON_NUMBER', 'an extent range over numbers has integer ends', p);
@@ -493,7 +493,7 @@ function consistency(o: JsonObject, path: string): void {
       fail('E_VALID_MISMATCH', `valid.${k} does not echo cell.args.${k}`, validPath);
     }
     if (!VALID_TIME_TYPES.includes(v.type as string)) {
-      fail('E_VALID_MISMATCH', 'valid-time arguments are dates, instants or strings', validPath);
+      fail('E_VALID_MISMATCH', 'valid-time arguments are dates, instants, strings, years or months', validPath);
     }
   }
   const tx = o.tx as string;
@@ -507,7 +507,7 @@ function consistency(o: JsonObject, path: string): void {
 
 // ---------------------------------------------------------------- slices and manifests
 
-const RANGE_TYPES: readonly string[] = ['date', 'instant', 'number', 'string'];
+const RANGE_TYPES: readonly string[] = ['date', 'instant', 'number', 'string', 'integer', 'year', 'month'];
 
 /**
  * A version slice (SPEC 4.4) has exactly `cell`, `from` and `to`; any other object is checked as

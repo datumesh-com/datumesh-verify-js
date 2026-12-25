@@ -12,10 +12,16 @@ import { has, isObject, memberPath, newObject, sortedKeys, toJson, type JsonObje
 import { jcsBytes, jcsText } from './jcs.js';
 import { sha256Hex } from './hash.js';
 import { checkKeyNormalisation, isKeyRule } from './normalisation.js';
-import { LIMITS, URL_RE, checkArgName, checkDate, checkDnsName, checkFunctionName, checkHex, checkInstant, checkName, checkNamespace, checkString, isDate, isInstant, isNumber, isTypeName, isHex, listedMeshOk, type TypeName } from './lexical.js';
+import { LIMITS, URL_RE, checkArgName, checkDate, checkDnsName, checkFunctionName, checkHex, checkInstant, checkName, checkNamespace, checkString, isDate, isInstant, isNumber, isHex, listedMeshOk, type TypeName } from './lexical.js';
 import { canonUnit, structUnit } from './units.js';
 import { validate } from './validate.js';
 import { isUnrooted } from './licence.js';
+
+/** The scalar types of a class key (16.1): the five of spec-0.5.0; `integer`, `year` and `month` are not keys. */
+const KEY_TYPES: readonly string[] = ['boolean', 'date', 'instant', 'number', 'string'];
+function isKeyType(t: unknown): t is TypeName {
+  return typeof t === 'string' && KEY_TYPES.includes(t);
+}
 
 export { KEY_NORMALISATIONS, checkKeyNormalisation, type KeyNormalisation } from './normalisation.js';
 
@@ -378,7 +384,7 @@ function checkKeyDecl(decl: JsonObject, path: string): void {
     return;
   }
   const t = decl.type as string;
-  if (!isTypeName(t) || t === 'blob') fail('E_CANON_TYPE', `a key is a scalar type but blob: ${JSON.stringify(t)}`, memberPath(path, 'type'));
+  if (!isKeyType(t)) fail('E_CANON_TYPE', `a key is a scalar type but blob: ${JSON.stringify(t)}`, memberPath(path, 'type'));
   if (t === 'number') {
     if (!has(decl, 'unit')) fail('E_CANON_UNIT', 'a number key declares its unit', path);
     canonUnit(decl.unit as JsonValue, {}, memberPath(path, 'unit'));
@@ -838,7 +844,7 @@ function objectValue(object: unknown): JsonObject {
     const sc = keys[k];
     if (!isObject(sc)) fail('E_SCHEMA', 'a key is a typed scalar', p);
     structMembers(sc, ['type', 'value'], [], p);
-    if (typeof sc.type !== 'string' || !isTypeName(sc.type) || sc.type === 'blob') fail('E_CANON_TYPE', 'a key is a scalar type but blob', memberPath(p, 'type'));
+    if (typeof sc.type !== 'string' || !isKeyType(sc.type)) fail('E_CANON_TYPE', 'a key is a scalar type but blob', memberPath(p, 'type'));
     checkTyped(sc.type as TypeName, sc.value, memberPath(p, 'value'));
   }
   return v;

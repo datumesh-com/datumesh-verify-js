@@ -23,9 +23,11 @@ export const LIMITS = {
   declaration_entries: 16,
 } as const;
 
-export const TYPES = ['blob', 'boolean', 'date', 'instant', 'number', 'string'] as const;
+/** The nine types (SPEC 3): six before spec-0.7.3, which adds `integer`, `year` and `month`. */
+export const TYPES = ['blob', 'boolean', 'date', 'instant', 'number', 'string', 'integer', 'year', 'month'] as const;
 export type TypeName = (typeof TYPES)[number];
-export const VALID_TIME_TYPES: readonly string[] = ['date', 'instant', 'string'];
+/** The types a valid-time argument may have (SPEC 7); `year` and `month` since spec-0.7.3, never `integer`. */
+export const VALID_TIME_TYPES: readonly string[] = ['date', 'instant', 'string', 'year', 'month'];
 
 export function isTypeName(t: unknown): t is TypeName {
   return typeof t === 'string' && (TYPES as readonly string[]).includes(t);
@@ -150,7 +152,7 @@ export function compareCodePoints(a: string, b: string): number {
  * string order is time order), strings by code point. Both values must be canonical.
  */
 export function compareValues(type: string, a: string, b: string): number {
-  if (type === 'number') return compareNumbers(a, b);
+  if (type === 'number' || type === 'integer') return compareNumbers(a, b);
   if (type === 'string') return compareCodePoints(a, b);
   return a === b ? 0 : a < b ? -1 : 1;
 }
@@ -177,6 +179,27 @@ export function isNumber(s: string): boolean {
 export function checkNumber(s: string, path: string): void {
   if (!NUMBER_RE.test(s) || s === '-0') fail('E_CANON_NUMBER', `not a canonical decimal: ${JSON.stringify(s)}`, path);
   if (s.length > LIMITS.number) fail('E_CANON_LIMIT', `number longer than ${LIMITS.number} characters`, path);
+}
+
+const INTEGER_RE = /^-?(?:0|[1-9][0-9]*)$/;
+const YEAR_RE = /^[0-9]{4}$/;
+const MONTH_RE = /^([0-9]{4})-([0-9]{2})$/;
+
+/** SPEC 3.8 (since spec-0.7.3): a number's form without a fraction, not `-0`. The form first (E_CANON_INTEGER), then at most 128 characters (E_CANON_LIMIT). */
+export function checkInteger(s: string, path: string): void {
+  if (!INTEGER_RE.test(s) || s === '-0') fail('E_CANON_INTEGER', `not a canonical integer: ${JSON.stringify(s)}`, path);
+  if (s.length > LIMITS.number) fail('E_CANON_LIMIT', `integer longer than ${LIMITS.number} characters`, path);
+}
+
+/** SPEC 3.9 (since spec-0.7.3): exactly four digits, 0001 to 9999. */
+export function checkYear(s: string, path: string): void {
+  if (!YEAR_RE.test(s) || s === '0000') fail('E_CANON_YEAR', `not a four-digit year 0001 to 9999: ${JSON.stringify(s)}`, path);
+}
+
+/** SPEC 3.9 (since spec-0.7.3): `YYYY-MM`, a year as above and a month 01 to 12. */
+export function checkMonth(s: string, path: string): void {
+  const m = MONTH_RE.exec(s);
+  if (!m || m[1] === '0000' || +m[2] < 1 || +m[2] > 12) fail('E_CANON_MONTH', `not a YYYY-MM calendar month: ${JSON.stringify(s)}`, path);
 }
 
 function isCalendarDay(y: number, m: number, d: number): boolean {
@@ -281,6 +304,9 @@ export function checkTypedValue(type: TypeName, value: unknown, path: string): v
   }
   if (typeof value !== 'string') fail('E_CANON_TYPE', `${type} value must be a JSON string`, path);
   if (type === 'number') checkNumber(value, path);
+  else if (type === 'integer') checkInteger(value, path);
+  else if (type === 'year') checkYear(value, path);
+  else if (type === 'month') checkMonth(value, path);
   else if (type === 'date') checkDate(value, path);
   else if (type === 'instant') checkInstant(value, path);
   else if (type === 'blob') checkBlob(value, path);
