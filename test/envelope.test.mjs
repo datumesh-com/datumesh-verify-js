@@ -124,7 +124,7 @@ test('member values (step 2)', () => {
   // spec-0.4.3: E_FOREIGN_UNAVAILABLE needs 502 and a detail, so it fails here (spec-0.4.3.test.mjs).
   for (const c of ERROR_CODES) assert.equal(codeOf(503, { outcome: 'error', error: c }), ['E_ENVELOPE', 'E_JOB_UNKNOWN', 'E_SLICE_AT_CELL', 'E_NAME_UNBOUND', 'E_FOREIGN_UNAVAILABLE', ...NOT_IN_ERROR_ENVELOPE].includes(c) ? 'E_ENVELOPE' : 'OK', c);
   for (const c of ['E_TEAPOT', 'OK', '', 'e_signature', 'E_SIGNATURE ', 5, null]) assert.equal(codeOf(503, { outcome: 'error', error: c }), 'E_ENVELOPE', String(c));
-  const PARSE = ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING'];
+  const PARSE = ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INTEGER', 'E_CANON_YEAR', 'E_CANON_MONTH', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING']; // spec-0.7.3 (5.5): + E_CANON_INTEGER, E_CANON_YEAR, E_CANON_MONTH
   // spec-0.4.2: + E_CANON_HEX (a pin) and E_SLICE_AT_CELL.
   for (const c of ERROR_CODES) assert.equal(codeOf(400, { outcome: 'bad_request', error: c }), [...PARSE, 'E_CANON_HEX', 'E_SLICE_AT_CELL', 'E_SHORT_ID_AMBIGUOUS', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SLICE_MEMBER'].includes(c) ? 'OK' : 'E_ENVELOPE', c);
   // spec-0.6.0 (5.9): E_WHATIF_UNSUPPORTED is the code of a whatif request with solve only; without solve it is E_ENVELOPE.

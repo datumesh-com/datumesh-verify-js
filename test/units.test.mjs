@@ -32,10 +32,10 @@ const fnCode = (d) => code(() => canonicalize(d, 'function'));
 
 test('the embedded unit list (src/units-data.ts) is generated from spec/units.md', () => {
   assert.equal(readFileSync(OUT, 'utf8'), render(unitsMd));
-  assert.deepEqual(Object.keys(groups), ['currency', 'physical', 'ratio']);
+  assert.deepEqual(Object.keys(groups), ['currency', 'physical', 'ratio', 'si', 'tonne', 'time', 'fixed']); // spec-0.7.3: four more blocks
   assert.equal(CURRENCIES.length, 189);
   for (const u of ['EUR', 'USD', 'GRD', 'XAU', 'degC', 'm/s', 'kWh', '1', 'count', 'percent', 'bp', 'mm', 'cm', 'km/h', 'hPa', 'W/m2', 'permille', 'min', 'h', 'd', 'km', 'deg']) assert.ok(LITERALS.includes(u), u);
-  assert.equal(LITERALS.length, 189 + 21 + 7); // spec-0.6.2: + shares, pure; spec-0.4.0: + min, h, d, km, deg
+  assert.equal(LITERALS.length, 727); // spec-0.7.3: the longer list (units.md; 217 before); spec-0.6.2: + shares, pure; spec-0.4.0: + min, h, d, km, deg
   assert.ok(!LITERALS.includes('W/m²'));
   assert.ok(!CURRENCIES.includes('XXX'));
 });
@@ -49,7 +49,7 @@ test('the currency list agrees with schemas/defs.schema.json', () => {
 const unitVectors = loadVectors().filter((v) => v.kind === 'unit');
 
 test('there are unit vectors, valid and invalid', () => {
-  assert.equal(unitVectors.length, 44); // spec-0.6.2: + 31 (13 valid, 18 invalid); 13 before
+  assert.equal(unitVectors.length, 51); // spec-0.7.3: + 7; spec-0.6.2: + 31 (13 valid, 18 invalid); 13 before
   assert.ok(unitVectors.some((v) => v.valid && v.unit === null));
 });
 
