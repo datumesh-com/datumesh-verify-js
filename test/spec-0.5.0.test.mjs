@@ -45,7 +45,7 @@ async function conforms(ids) {
   }
 }
 const idsWhere = (f) => all.filter(f).map((v) => v.id);
-const isNew060 = (v) => /^(spec-0\.6\.[012]|spec-0\.7\.[01]|classes-round)/.test(v.description ?? ''); // spec-0.7.1 (0edfd28): its vectors too // build2-part1: the new vectors (0.6.0, 0.6.1, 0.6.2; and, at datumesh-spec-cr 8ca67ea, those of the classes round and of spec-0.7.0) are not part of the older blocks
+const isNew060 = (v) => /^(spec-0\.6\.[012]|spec-0\.7\.[0-3]|classes-round)/.test(v.description ?? ''); // spec-0.7.1 (0edfd28): its vectors too // build2-part1: the new vectors (0.6.0, 0.6.1, 0.6.2; and, at datumesh-spec-cr 8ca67ea, those of the classes round and of spec-0.7.0) are not part of the older blocks
 
 /** Probes: the reference tool's verdict for each (item, vector); `success` means accepted. */
 const probes = gunzipSync(readFileSync(join(root, 'test', 'fixtures', 'oracle-probes-0.5.0.jsonl.gz'))).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -202,9 +202,9 @@ test('item 1: probes agree with the reference tool (mesh documents, poll, next)'
 // ------------------------------------------------------------------------------------------
 
 test('item 2: ERROR_CODES gains fourteen codes after E_FOREIGN_UNAVAILABLE, in the order of 10.2', () => {
-  assert.equal(ERROR_CODES.length, 68); // 63 at spec-0.5.0; spec-0.6.0 appends E_WHATIF_UNSUPPORTED and E_WHATIF_NO_SOLUTION (after E_DESCRIBE); spec-0.7.1 E_LISTED_ELSEWHERE, E_FILES_DOC and E_KEY_NOT_HELD (last)
+  assert.equal(ERROR_CODES.length, 71); // spec-0.7.3: + E_CANON_INTEGER, E_CANON_YEAR, E_CANON_MONTH (after E_CANON_DATE); 63 at spec-0.5.0; spec-0.6.0 appends E_WHATIF_UNSUPPORTED and E_WHATIF_NO_SOLUTION (after E_DESCRIBE); spec-0.7.1 E_LISTED_ELSEWHERE, E_FILES_DOC and E_KEY_NOT_HELD (last)
   const i = ERROR_CODES.indexOf('E_FOREIGN_UNAVAILABLE');
-  assert.equal(i, 48);
+  assert.equal(i, 51); // 48 before spec-0.7.3 put three codes ahead of it
   assert.deepEqual(ERROR_CODES.slice(i + 1), ['E_UNROOTED_INPUT', 'E_NAMESPACE_SUSPENDED', 'E_CLASS_MEMBER', 'E_CLASS_PARENT', 'E_CLASS_INHERIT', 'E_CLASS_OVERRIDE', 'E_CLASS_FINAL', 'E_CLASS_METHOD', 'E_CLASS_INTERFACE', 'E_CLASS_OWNER', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS', 'E_DESCRIBE', 'E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION', 'E_LISTED_ELSEWHERE', 'E_FILES_DOC', 'E_KEY_NOT_HELD']); // the last three: spec-0.7.1
   assert.equal(new Set(ERROR_CODES).size, ERROR_CODES.length);
   // The formula codes of 15.11 are not in 10.2: E_FORMULA_KEY and E_FORMULA_DISPATCH_KEY are faults, not codes.
@@ -402,7 +402,7 @@ test('item 3: the define and write codes appear in no read envelope; an error en
   for (const outcome of ['error', 'bad_request', 'unlicensed', 'payment_required']) for (const c of ['E_UNROOTED_INPUT']) assert.notEqual(check(v, { outcome, error: c }, { error: 500, bad_request: 400, unlicensed: 403, payment_required: 402 }[outcome]).code, 'OK', `${outcome} ${c}`);
   // bad_request carries the parse codes, E_CANON_HEX, E_SLICE_AT_CELL and (since spec-0.5.0) the key codes and E_SHORT_ID_AMBIGUOUS (c8896ad: RS-b, PY-1).
   const ok400 = ERROR_CODES.filter((c) => check(v, { outcome: 'bad_request', error: c }, 400).code === 'OK');
-  assert.deepEqual(ok400, ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_HEX', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING', 'E_SLICE_MEMBER', 'E_SLICE_AT_CELL', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS']); // E_SLICE_MEMBER: spec-0.7.0 (a members override with add or remove, 5.9)
+  assert.deepEqual(ok400, ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INTEGER', 'E_CANON_YEAR', 'E_CANON_MONTH', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_HEX', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING', 'E_SLICE_MEMBER', 'E_SLICE_AT_CELL', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS']); // E_SLICE_MEMBER: spec-0.7.0 (a members override with add or remove, 5.9)
 });
 
 test('item 3: the lookup resolution kind (16.7, D93) and its asof', () => {
@@ -1019,7 +1019,7 @@ test('item 9: probes agree with the reference tool', async () => {
 // ------------------------------------------------------------------------------------------
 
 test('item 10: the runner runs the new kinds and skips the same five (and, since spec-0.7.1, the files-host kinds and key-not-held)', async () => {
-  assert.deepEqual([...SKIPPED_KINDS].sort(), ['asof-pick', 'call', 'catalog', 'decimal', 'excel', 'files', 'files-bindings', 'files-members', 'files-versions', 'formula', 'formula-eval', 'key-not-held']); // spec-0.7.1 (S7, S8): checked by tools/files.py
+  assert.deepEqual([...SKIPPED_KINDS].sort(), ['asof-pick', 'call', 'catalog', 'decimal', 'excel', 'files', 'files-bindings', 'files-members', 'files-versions', 'formula', 'formula-eval', 'key-not-held', 'subclass']); // the class layer: `subclass` needs define // spec-0.7.1 (S7, S8): checked by tools/files.py
   for (const k of ['class', 'normalisation', 'key', 'describe', 'define', 'envelope', 'mesh', 'function', 'licence', 'entitlement']) assert.equal(SKIPPED_KINDS.includes(k), false, k);
   assert.deepEqual(OUTPUTS.class, ['flattened', 'class_hash']);
   assert.deepEqual(OUTPUTS.key, ['decoded', 'object', 'object_id', 'class_hash']); // c8896ad: the last three for a vector given class_hash (class_hash echoed, the reference's output form)
@@ -1106,7 +1106,7 @@ test('re-pin 1: the key codes are bad_request codes at 400, and in no other outc
 test('re-pin 1: bad_request carries exactly the parse codes, E_CANON_HEX, E_SLICE_AT_CELL, E_SHORT_ID_AMBIGUOUS and the two key codes (5.5)', () => {
   const v = byId['envelope/bad-request-key-encoding'];
   const ok400 = ERROR_CODES.filter((c) => check(v, { outcome: 'bad_request', error: c }, 400).code === 'OK');
-  assert.deepEqual(ok400, ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_HEX', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING', 'E_SLICE_MEMBER', 'E_SLICE_AT_CELL', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS']); // E_SLICE_MEMBER: spec-0.7.0 (a members override with add or remove, 5.9)
+  assert.deepEqual(ok400, ['E_PARSE_URI', 'E_CANON_NAME', 'E_CANON_ARG_NAME', 'E_CANON_ARG_DUPLICATE', 'E_CANON_ARG_ORDER', 'E_CANON_PERCENT', 'E_CANON_TYPE', 'E_CANON_NUMBER', 'E_CANON_DATE', 'E_CANON_INTEGER', 'E_CANON_YEAR', 'E_CANON_MONTH', 'E_CANON_INSTANT', 'E_CANON_STRING', 'E_CANON_BLOB', 'E_CANON_HEX', 'E_CANON_LIMIT', 'E_ARG_UNKNOWN', 'E_ARG_MISSING', 'E_SLICE_MEMBER', 'E_SLICE_AT_CELL', 'E_KEY_NORMALISATION', 'E_KEY_ENCODING', 'E_SHORT_ID_AMBIGUOUS']); // E_SLICE_MEMBER: spec-0.7.0 (a members override with add or remove, 5.9)
 });
 
 // ------------------------------------------------------------------------------------------

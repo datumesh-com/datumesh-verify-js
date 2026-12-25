@@ -48,6 +48,7 @@ const NEW_CODES = ['E_LISTED_ELSEWHERE', 'E_FILES_DOC', 'E_KEY_NOT_HELD'];
 const FORMULA = ['formula', 'formula-eval', 'excel', 'decimal', 'call'];
 const FILES = ['files', 'files-bindings', 'files-versions', 'files-members', 'catalog', 'asof-pick'];
 const CONVENIENCE = ['key-not-held'];
+const CLASS_LAYER = ['subclass']; // the class layer: an example of the kind needs define, which a verifier does not have
 
 // ------------------------------------------------------------------------------------------
 // 10.2: the three codes
@@ -56,7 +57,7 @@ const CONVENIENCE = ['key-not-held'];
 test('10.2: E_LISTED_ELSEWHERE, E_FILES_DOC and E_KEY_NOT_HELD follow the whatif codes, last, in that order', () => {
   assert.deepEqual(ERROR_CODES.slice(-3), NEW_CODES);
   assert.deepEqual(ERROR_CODES.slice(-5, -3), ['E_WHATIF_UNSUPPORTED', 'E_WHATIF_NO_SOLUTION']);
-  assert.equal(ERROR_CODES.length, 68);
+  assert.equal(ERROR_CODES.length, 71); // spec-0.7.3: three more, after E_CANON_DATE (10.2)
   for (const c of NEW_CODES) assert.equal(FAULTS.includes(c), false, c);
 });
 
@@ -363,7 +364,7 @@ test('a listed find result names its fn; its mesh is the origin of fn\'s host; l
 
 test('the runner lists every skipped kind with its reason (files kinds and key-not-held: tools/files.py)', () => {
   const { SKIPPED_KINDS, SKIP_REASONS, FILES_KINDS } = runnerModule;
-  assert.deepEqual([...SKIPPED_KINDS].sort(), [...FORMULA, ...FILES, ...CONVENIENCE].sort());
+  assert.deepEqual([...SKIPPED_KINDS].sort(), [...FORMULA, ...FILES, ...CONVENIENCE, ...CLASS_LAYER].sort());
   assert.deepEqual(Object.keys(SKIP_REASONS).sort(), [...SKIPPED_KINDS].sort());
   for (const [k, reason] of Object.entries(SKIP_REASONS)) assert.ok(typeof reason === 'string' && reason.trim().length > 0, k);
   for (const k of [...FILES, ...CONVENIENCE]) assert.match(SKIP_REASONS[k], /tools\/files\.py/, k);
