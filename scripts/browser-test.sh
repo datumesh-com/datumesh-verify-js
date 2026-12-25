@@ -35,8 +35,8 @@ assert m, "no result element in the dumped DOM"
 s = json.loads(html.unescape(m.group(1)))
 print(json.dumps(s, indent=1))
 assert "error" not in s, s.get("error")
-assert s["vectors"] == {"pass": 1388, "fail": 0, "failures": []}, s["vectors"]  # spec-0.7.1 (0edfd28): 1388 (+ 43; the 118 files-host and key-not-held vectors are skipped); spec-0.7.0 (3fa35db): 1345 library vectors (1148 of spec-0.6.2 + 197 new); uriRoundTrips stays 24
-assert s["uriRoundTrips"] == 24 and s["ed25519"]["fail"] == 0 and s["ed25519"]["pass"] > 0
+assert s["vectors"] == {"pass": 1554, "fail": 0, "failures": []}, s["vectors"]  # spec-0.7.3 (9706bc8): 1554 (+ 166: integer, year, month and the units; the 1106 formula-evaluator, files-host and key-not-held vectors are skipped); spec-0.7.1: 1388; spec-0.7.0 (3fa35db): 1345
+assert s["uriRoundTrips"] == 28 and s["ed25519"]["fail"] == 0 and s["ed25519"]["pass"] > 0
 assert s["unflippedOk"] is True and s["bitFlips"] > 5000 and s["bitFlipFailures"] == 0
 assert s["blobOk"] is True and s["blobFlips"] == 368 and s["blobFlipFailures"] == 0
 assert s["hasNodeProcess"] is False
